@@ -1,0 +1,38 @@
+{
+  "total_scenarios": 6,
+  "successful": 0,
+  "failed": 6,
+  "total_duration_minutes": 0.027397517363230386,
+  "scenarios": {
+    "S1": {
+      "status": "FAILED",
+      "duration_minutes": 0.005086751778920492,
+      "error": "Command '['/Library/Developer/CommandLineTools/usr/bin/python3', 'src/train_scenario.py', '--scenario', 'S1']' returned non-zero exit status 1."
+    },
+    "S2": {
+      "status": "FAILED",
+      "duration_minutes": 0.004283583164215088,
+      "error": "Command '['/Library/Developer/CommandLineTools/usr/bin/python3', 'src/train_scenario.py', '--scenario', 'S2']' returned non-zero exit status 1."
+    },
+    "S3": {
+      "status": "FAILED",
+      "duration_minutes": 0.004433600107828776,
+      "error": "Command '['/Library/Developer/CommandLineTools/usr/bin/python3', 'src/train_scenario.py', '--scenario', 'S3']' returned non-zero exit status 1."
+    },
+    "S4": {
+      "status": "FAILED",
+      "duration_minutes": 0.004897065957387288,
+      "error": "Command '['/Library/Developer/CommandLineTools/usr/bin/python3', 'src/train_scenario.py', '--scenario', 'S4']' returned non-zero exit status 1."
+    },
+    "S5": {
+      "status": "FAILED",
+      "duration_minutes": 0.004328131675720215,
+      "error": "Command '['/Library/Developer/CommandLineTools/usr/bin/python3', 'src/train_scenario.py', '--scenario', 'S5']' returned non-zero exit status 1."
+    },
+    "S6": {
+      "status": "FAILED",
+      "duration_minutes": 0.004362150033315023,
+      "error": "Command '['/Library/Developer/CommandLineTools/usr/bin/python3', 'src/train_scenario.py', '--scenario', 'S6']' returned non-zero exit status 1."
+    }
+  }
+}

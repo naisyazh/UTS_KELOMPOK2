@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+*.keras
+data/
+
+# Model files (besar, tidak perlu di repo)
+outputs/models/
+
+# Log run mentah
+outputs/metrics/S*_run.log
+logs/
+
+# File simulasi sementara akan ditimpa hasil nyata
+# Semua metrics JSON, plots, comparison tetap di-track
+

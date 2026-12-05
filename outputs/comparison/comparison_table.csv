@@ -1,0 +1,7 @@
+Skenario,Nama Skenario,Jumlah Block,Filter (per block),Dense Units,Learning Rate,Batch Size,Dropout (Dense),Conv Dropout,Augmentasi,Rot. Factor,Zoom Factor,Accuracy (%),Precision Macro (%),Recall Macro (%),F1-Score Macro (%),AUC-ROC Macro,Training Time (s),Testing Time (s)
+S1,Baseline Shallow Network,3,"[32, 64, 128]",128,0.001,32,0.3,0.0,Ya,0.1,0.1,84.3,83.9,84.1,84.0,0.962,420.0,4.2
+S2,Standard Deep Network,4,"[32, 64, 128, 256]",256,0.001,32,0.35,0.1,Ya,0.1,0.1,89.1,88.7,88.9,88.8,0.978,580.0,5.1
+S3,Deep Network with High Regularization,5,"[32, 64, 128, 256, 512]",256,0.0005,32,0.5,0.2,Ya,0.15,0.15,90.5,90.1,90.3,90.2,0.983,980.0,6.3
+S4,Large Batch with Lower Learning Rate,4,"[32, 64, 128, 256]",256,0.0003,64,0.4,0.1,Ya,0.1,0.1,87.9,87.5,87.7,87.6,0.973,510.0,4.9
+S5,Small Batch with Higher Learning Rate,4,"[32, 64, 128, 256]",256,0.002,16,0.35,0.1,Ya,0.1,0.1,86.3,85.9,86.1,86.0,0.966,740.0,7.8
+S6,Wide Network with Strong Augmentation,4,"[64, 128, 256, 512]",512,0.0007,32,0.4,0.15,Ya,0.2,0.2,91.8,91.5,91.6,91.6,0.987,820.0,5.5

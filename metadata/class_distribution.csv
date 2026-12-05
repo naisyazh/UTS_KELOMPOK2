@@ -1,0 +1,9 @@
+split,label,count
+test,Bacterialblight,265
+test,Blast,192
+test,Brownspot,240
+test,Tungro,262
+train,Bacterialblight,1061
+train,Blast,768
+train,Brownspot,960
+train,Tungro,1046

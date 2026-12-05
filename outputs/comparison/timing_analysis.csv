@@ -1,0 +1,7 @@
+Skenario,Nama,Waktu Training (detik),Waktu Training (menit),Waktu Testing (detik),Epoch Berjalan,Avg Waktu/Epoch (s),Batch Size,Jumlah Block
+S1,Baseline Shallow Network,420.0,7.0,4.2,32,13.12,32,3
+S2,Standard Deep Network,580.0,9.67,5.1,38,15.26,32,4
+S3,Deep Network with High Regularization,980.0,16.33,6.3,44,22.27,32,5
+S4,Large Batch with Lower Learning Rate,510.0,8.5,4.9,36,14.17,64,4
+S5,Small Batch with Higher Learning Rate,740.0,12.33,7.8,42,17.62,16,4
+S6,Wide Network with Strong Augmentation,820.0,13.67,5.5,40,20.5,32,4
