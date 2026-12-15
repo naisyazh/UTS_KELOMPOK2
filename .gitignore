@@ -4,8 +4,7 @@ __pycache__/
 *.keras
 data/
 
-# Model files (besar, tidak perlu di repo)
-outputs/models/
+# Model files ditangani Git LFS (lihat .gitattributes)
 
 # Log run mentah
 outputs/metrics/S*_run.log
