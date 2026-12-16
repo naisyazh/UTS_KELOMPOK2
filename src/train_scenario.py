@@ -1,10 +1,14 @@
-# Train and evaluate one CNN scenario (S1 or S2).
+# Train and evaluate one CNN scenario (S1-S6).
+#
+# Alur: baca gambar -> MinMaxScaler -> (opsional) PCA -> (opsional) ROS/SMOTE
+# hanya pada data training -> augmentasi training -> CNN -> evaluasi test set.
 
 from pathlib import Path
 import argparse
 import json
 import time
 
+import joblib
 import numpy as np
 import pandas as pd
 import tensorflow as tf
@@ -13,22 +17,36 @@ from sklearn.utils.class_weight import compute_class_weight
 from sklearn.model_selection import train_test_split
 
 from evaluation import evaluate_multiclass, save_training_curves
+from preprocess import (
+    apply_pca,
+    balance_training_data,
+    color_augment,
+    fit_pca,
+    load_images,
+    make_scaler,
+    scale_images,
+)
 
 
 def build_model(config, num_classes, image_size):
-    # Augmentasi dilakukan hanya pada data training.
+    # Rotasi dan zoom aktif hanya saat training (layer Keras otomatis nonaktif saat predict).
+    # Augmentasi warna/kecerahan/blur ada di pipeline data (preprocess.color_augment).
+    # Input model sudah berskala 0-1 (MinMaxScaler), jadi tidak ada layer Rescaling.
     augmentation = tf.keras.Sequential(
         [
-            tf.keras.layers.RandomFlip("horizontal"),
-            tf.keras.layers.RandomRotation(config.get("rotation_factor", 0.08)),
-            tf.keras.layers.RandomZoom(config.get("zoom_factor", 0.10)),
+            tf.keras.layers.RandomRotation(
+                config.get("rotation_factor", 0.1), fill_mode="reflect"
+            ),
+            tf.keras.layers.RandomZoom(
+                config.get("zoom_factor", 0.1), fill_mode="reflect"
+            ),
         ],
         name="training_augmentation",
     )
 
     inputs = tf.keras.Input(shape=(image_size, image_size, 3))
 
-    x = tf.keras.layers.Rescaling(1.0 / 255)(inputs)
+    x = inputs
 
     if config.get("use_augmentation", True):
         x = augmentation(x)
@@ -67,31 +85,17 @@ def build_model(config, num_classes, image_size):
     return model
 
 
-def make_dataset(frame, class_to_id, image_size, batch_size, training, seed):
-    # Mengambil lokasi gambar dan label.
-    paths = frame["path"].astype(str).values
+def make_dataset(images, labels, batch_size, training, seed, cfg=None):
+    dataset = tf.data.Dataset.from_tensor_slices((images, labels))
 
-    labels = frame["label"].map(class_to_id).astype("int32").values
-
-    dataset = tf.data.Dataset.from_tensor_slices((paths, labels))
-
-    # Mengacak data training.
     if training:
-        dataset = dataset.shuffle(len(frame), seed=seed, reshuffle_each_iteration=True)
+        dataset = dataset.shuffle(len(images), seed=seed, reshuffle_each_iteration=True)
 
-    # Membaca dan mengubah ukuran gambar.
-    def load_image(path, label):
-        image = tf.io.read_file(path)
-
-        image = tf.io.decode_image(image, channels=3, expand_animations=False)
-
-        image.set_shape([None, None, 3])
-
-        image = tf.image.resize(image, [image_size, image_size])
-
-        return image, label
-
-    dataset = dataset.map(load_image, num_parallel_calls=tf.data.AUTOTUNE)
+        # Augmentasi warna/kecerahan/kontras/blur hanya untuk data training.
+        if cfg is not None and cfg.get("use_augmentation", True):
+            dataset = dataset.map(
+                color_augment(cfg), num_parallel_calls=tf.data.AUTOTUNE
+            )
 
     dataset = dataset.batch(batch_size)
 
@@ -105,9 +109,13 @@ def main():
 
     parser.add_argument("--config", default="configs/scenarios.json")
 
-    parser.add_argument("--scenario", choices=["S1", "S2", "S3", "S4", "S5", "S6"], required=True)
+    parser.add_argument(
+        "--scenario", choices=["S1", "S2", "S3", "S4", "S5", "S6"], required=True
+    )
 
     parser.add_argument("--manifest", default="metadata/split_manifest.csv")
+
+    parser.add_argument("--data-dir", default="data/dataset")
 
     parser.add_argument("--output", default="outputs")
 
@@ -154,36 +162,107 @@ def main():
 
     batch_size = int(cfg.get("batch_size", 32))
 
-    # Membentuk dataset training, validation, dan testing.
-    train_ds = make_dataset(train_df, class_to_id, image_size, batch_size, True, seed)
+    use_pca = bool(cfg.get("use_pca", False))
+    imbalance = str(cfg.get("imbalance", "none")).lower()
+    pca_variance = float(cfg.get("pca_variance", 0.95))
 
-    val_ds = make_dataset(val_df, class_to_id, image_size, batch_size, False, seed)
-
-    test_ds = make_dataset(test_df, class_to_id, image_size, batch_size, False, seed)
-
-    # Menghitung class weight dari data training.
-    y_train = train_df["label"].map(class_to_id).values
-
-    weights = compute_class_weight(
-        class_weight="balanced", classes=np.arange(len(class_names)), y=y_train
-    )
-
-    class_weights = {i: float(weight) for i, weight in enumerate(weights)}
-
-    # Membangun model berdasarkan konfigurasi skenario.
-    model = build_model(cfg, len(class_names), image_size)
-
-    model.summary()
-
-    # Menyiapkan folder output.
     output_dir = Path(args.output)
 
     model_dir = output_dir / "models"
     metric_dir = output_dir / "metrics"
     plot_dir = output_dir / "plots"
+    prep_dir = output_dir / "preprocessing"
 
-    for folder in [model_dir, metric_dir, plot_dir]:
+    for folder in [model_dir, metric_dir, plot_dir, prep_dir]:
         folder.mkdir(parents=True, exist_ok=True)
+
+    # Membaca gambar, lalu MinMaxScaler (piksel 0-255 -> 0-1).
+    print("Membaca gambar...")
+    prep_start = time.perf_counter()
+
+    scaler = make_scaler()
+
+    x_train = scale_images(load_images(train_df, args.data_dir, image_size), scaler)
+    x_val = scale_images(load_images(val_df, args.data_dir, image_size), scaler)
+    x_test = scale_images(load_images(test_df, args.data_dir, image_size), scaler)
+
+    y_train = train_df["label"].map(class_to_id).astype("int32").values
+    y_val = val_df["label"].map(class_to_id).astype("int32").values
+    y_test = test_df["label"].map(class_to_id).astype("int32").values
+
+    joblib.dump(scaler, prep_dir / "scaler.joblib")
+
+    # PCA: fit hanya dari data training, lalu gambar direkonstruksi (inverse_transform).
+    pca_info = {}
+
+    if use_pca:
+        print(f"Fit PCA (varians {pca_variance:.0%})...")
+        pca = fit_pca(x_train, pca_variance, seed)
+        x_train = apply_pca(x_train, pca)
+        x_val = apply_pca(x_val, pca)
+        x_test = apply_pca(x_test, pca)
+        joblib.dump(pca, prep_dir / f"{args.scenario}_pca.joblib")
+        pca_info = {
+            "pca_components": int(pca.n_components_),
+            "pca_explained_variance": float(pca.explained_variance_ratio_.sum()),
+        }
+        print(f"PCA: {pca_info['pca_components']} komponen")
+
+    # Imbalance: hanya data training. Validation dan testing tidak diubah.
+    counts_before = np.bincount(y_train, minlength=len(class_names)).tolist()
+
+    x_train, y_train = balance_training_data(x_train, y_train, imbalance, seed)
+
+    counts_after = np.bincount(y_train, minlength=len(class_names)).tolist()
+
+    print(
+        f"Distribusi train sebelum {imbalance}: {dict(zip(class_names, counts_before))}"
+    )
+    print(
+        f"Distribusi train sesudah {imbalance}: {dict(zip(class_names, counts_after))}"
+    )
+
+    preprocessing_seconds = time.perf_counter() - prep_start
+
+    # Membentuk dataset training, validation, dan testing.
+    train_ds = make_dataset(x_train, y_train, batch_size, True, seed, cfg)
+
+    val_ds = make_dataset(x_val, y_val, batch_size, False, seed)
+
+    test_ds = make_dataset(x_test, y_test, batch_size, False, seed)
+
+    # Class weight hanya bila diminta; saat memakai ROS/SMOTE tidak dipakai agar tidak dihitung dua kali.
+    class_weights = None
+
+    if cfg.get("use_class_weight", False) and imbalance == "none":
+        weights = compute_class_weight(
+            class_weight="balanced", classes=np.arange(len(class_names)), y=y_train
+        )
+        class_weights = {i: float(weight) for i, weight in enumerate(weights)}
+
+    # Info preprocessing untuk aplikasi.
+    with open(
+        prep_dir / f"{args.scenario}_preprocess.json", "w", encoding="utf-8"
+    ) as f:
+        json.dump(
+            {
+                "scenario": args.scenario,
+                "class_names": class_names,
+                "image_size": image_size,
+                "minmax_scaler": "scaler.joblib",
+                "use_pca": use_pca,
+                "pca_file": f"{args.scenario}_pca.joblib" if use_pca else None,
+                "imbalance": imbalance,
+                **pca_info,
+            },
+            f,
+            indent=2,
+        )
+
+    # Membangun model berdasarkan konfigurasi skenario.
+    model = build_model(cfg, len(class_names), image_size)
+
+    model.summary()
 
     # Callback untuk menghentikan training dan menyimpan model terbaik.
     callbacks = [
@@ -223,9 +302,6 @@ def main():
     # Menyimpan grafik accuracy dan loss.
     save_training_curves(history, plot_dir, args.scenario)
 
-    # Mengambil label aktual dari data testing.
-    y_test = np.concatenate([labels.numpy() for _, labels in test_ds])
-
     # Warm-up prediksi tidak dihitung dalam waktu testing.
     first_test_batch = next(iter(test_ds))[0][:1]
 
@@ -253,6 +329,12 @@ def main():
     metrics["training_seconds"] = float(training_seconds)
 
     metrics["class_weights"] = class_weights
+    metrics["use_pca"] = use_pca
+    metrics["imbalance"] = imbalance
+    metrics["preprocessing_seconds"] = float(preprocessing_seconds)
+    metrics["train_class_counts_before"] = dict(zip(class_names, counts_before))
+    metrics["train_class_counts_after"] = dict(zip(class_names, counts_after))
+    metrics.update(pca_info)
 
     # Menyimpan hasil evaluasi akhir.
     with open(metric_dir / f"{args.scenario}_metrics.json", "w", encoding="utf-8") as f:

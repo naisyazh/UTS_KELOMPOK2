@@ -4,46 +4,77 @@
   "architecture_description": "Custom CNN with flexible depth (3-5 conv blocks), Batch Normalization, MaxPooling, Global Average Pooling, Dense layer, Dropout, and Softmax classifier. Designed for rice leaf disease classification (4 classes: Bacterialblight, Blast, Brownspot, Tungro).",
   "scenarios": {
     "S1": {
-      "name": "Baseline Shallow Network",
-      "description": "Lightweight 3-layer CNN with minimal dropout; suitable for quick experiments and baseline comparison.",
+      "name": "Baseline",
+      "description": "Arsitektur CNN bersama tanpa PCA dan tanpa penanganan imbalance.",
+      "use_pca": false,
+      "imbalance": "none",
+      "use_class_weight": false,
       "image_size": 128,
-      "filters": [32, 64, 128],
-      "dense_units": 128,
-      "dropout": 0.3,
-      "conv_dropout": 0.0,
-      "learning_rate": 0.001,
+      "filters": [
+        64,
+        128,
+        256,
+        512
+      ],
+      "dense_units": 512,
+      "dropout": 0.4,
+      "conv_dropout": 0.15,
+      "learning_rate": 0.0007,
       "batch_size": 32,
       "epochs": 50,
       "patience": 8,
       "use_augmentation": true,
-      "rotation_factor": 0.1,
-      "zoom_factor": 0.1,
-      "validation_size": 0.15,
-      "rationale": "Establish baseline with simple architecture to verify pipeline and assess minimum model complexity needed."
+      "rotation_factor": 0.2,
+      "zoom_factor": 0.2,
+      "brightness": 0.2,
+      "contrast": 0.2,
+      "saturation": 0.3,
+      "hue": 0.03,
+      "blur_prob": 0.3,
+      "validation_size": 0.15
     },
     "S2": {
-      "name": "Standard Deep Network",
-      "description": "4-layer CNN with moderate regularization; balanced architecture for general performance.",
+      "name": "PCA",
+      "description": "Arsitektur CNN bersama dengan PCA (95% varians), tanpa penanganan imbalance.",
+      "use_pca": true,
+      "pca_variance": 0.95,
+      "imbalance": "none",
+      "use_class_weight": false,
       "image_size": 128,
-      "filters": [32, 64, 128, 256],
-      "dense_units": 256,
-      "dropout": 0.35,
-      "conv_dropout": 0.1,
-      "learning_rate": 0.001,
+      "filters": [
+        64,
+        128,
+        256,
+        512
+      ],
+      "dense_units": 512,
+      "dropout": 0.4,
+      "conv_dropout": 0.15,
+      "learning_rate": 0.0007,
       "batch_size": 32,
       "epochs": 50,
       "patience": 8,
       "use_augmentation": true,
-      "rotation_factor": 0.1,
-      "zoom_factor": 0.1,
-      "validation_size": 0.15,
-      "rationale": "Standard configuration with proven architecture depth for balanced learning and generalization."
+      "rotation_factor": 0.2,
+      "zoom_factor": 0.2,
+      "brightness": 0.2,
+      "contrast": 0.2,
+      "saturation": 0.3,
+      "hue": 0.03,
+      "blur_prob": 0.3,
+      "validation_size": 0.15
     },
     "S3": {
       "name": "Deep Network with High Regularization",
       "description": "5-layer CNN with strong dropout; designed to prevent overfitting on complex patterns.",
       "image_size": 128,
-      "filters": [32, 64, 128, 256, 512],
+      "filters": [
+        32,
+        64,
+        128,
+        256,
+        512
+      ],
       "dense_units": 256,
       "dropout": 0.5,
       "conv_dropout": 0.2,
@@ -61,7 +92,12 @@
       "name": "Large Batch with Lower Learning Rate",
       "description": "4-layer CNN with larger batch size for stable gradient updates and smoother convergence.",
       "image_size": 128,
-      "filters": [32, 64, 128, 256],
+      "filters": [
+        32,
+        64,
+        128,
+        256
+      ],
       "dense_units": 256,
       "dropout": 0.4,
       "conv_dropout": 0.1,
@@ -79,7 +115,12 @@
       "name": "Small Batch with Higher Learning Rate",
       "description": "4-layer CNN with small batch size for noisy gradients that may escape local minima.",
       "image_size": 128,
-      "filters": [32, 64, 128, 256],
+      "filters": [
+        32,
+        64,
+        128,
+        256
+      ],
       "dense_units": 256,
       "dropout": 0.35,
       "conv_dropout": 0.1,
@@ -97,7 +138,12 @@
       "name": "Wide Network with Strong Augmentation",
       "description": "4-layer CNN with wider filters and aggressive data augmentation for robust feature learning.",
       "image_size": 128,
-      "filters": [64, 128, 256, 512],
+      "filters": [
+        64,
+        128,
+        256,
+        512
+      ],
       "dense_units": 512,
       "dropout": 0.4,
       "conv_dropout": 0.15,
@@ -111,5 +157,6 @@
       "validation_size": 0.15,
       "rationale": "Wider network with more filters per layer combined with strong augmentation to learn diverse features and prevent overfitting."
     }
-  }
+  },
+  "isna_note": "S1 dan S2 (Isna) memakai arsitektur S6 lama agar yang dibandingkan hanya efek PCA/imbalance. Kunci baru: use_pca, pca_variance, imbalance (none|ros|smote), use_class_weight, brightness, contrast, saturation, hue, blur_prob. S3-S6 (Naisya) belum disesuaikan dengan tabel soal."
 }

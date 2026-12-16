@@ -1,0 +1,14 @@
+{
+  "scenario": "S1",
+  "class_names": [
+    "Bacterialblight",
+    "Blast",
+    "Brownspot",
+    "Tungro"
+  ],
+  "image_size": 128,
+  "minmax_scaler": "scaler.joblib",
+  "use_pca": false,
+  "pca_file": null,
+  "imbalance": "none"
+}

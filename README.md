@@ -66,20 +66,42 @@ File hasil:
 - `metadata/class_distribution.csv`
 - `outputs/plots/class_distribution_split.png`
 
-## 5. Preprocessing dan imbalance
+## 5. Preprocessing, PCA, dan imbalance (versi revisi)
 
-Saat training, gambar dibaca dari manifest, diubah menjadi RGB, di-resize ke 128×128, dan dinormalisasi ke rentang 0–1. Augmentasi (horizontal flip, rotasi, zoom) aktif pada alur training saja. Data testing tidak di-augmentasi.
+Alur per skenario (`src/preprocess.py`, dipanggil `src/train_scenario.py`):
 
-Penanganan imbalance menggunakan `class_weight="balanced"` yang dihitung hanya dari label training. Ini mengurangi dominasi kelas mayoritas tanpa menggandakan gambar testing. Jumlah kelas awal relatif tidak sama, sehingga bobot dihitung dari data unik setelah deduplikasi.
+1. Baca gambar dari manifest, RGB, resize 128×128 (path di manifest dicari ulang sebagai `--data-dir/<kelas>/<file>`).
+2. **MinMaxScaler**: piksel 0–255 menjadi 0–1. Disimpan di `outputs/preprocessing/scaler.joblib`.
+3. **PCA** (bila `use_pca: true`): gambar diratakan menjadi satu baris angka, PCA dengan 95% varians (di-fit hanya dari data training), lalu `inverse_transform` kembali menjadi gambar sebelum masuk CNN. Objek disimpan di `outputs/preprocessing/<S>_pca.joblib`.
+4. **Imbalance** (`imbalance: none | ros | smote`): hanya diterapkan pada data training, kelas dinaikkan ke jumlah kelas mayoritas (Blast adalah kelas paling sedikit: 768 dari 3.835 data training). Validation dan testing tidak diubah. Bila ROS/SMOTE dipakai, `class_weight` tidak dipakai.
+5. **Augmentasi** (hanya training): flip horizontal/vertikal, rotasi, zoom, kecerahan, kontras, saturasi, hue, dan blur acak, agar model tidak terlalu terikat gaya foto dataset.
+
+File `outputs/preprocessing/<S>_preprocess.json` mencatat urutan kelas, ukuran gambar, dan pengaturan PCA untuk aplikasi.
+
+### Memakai model di aplikasi
+
+```python
+import joblib, tensorflow as tf
+from preprocess import preprocess_image
+
+scaler = joblib.load("outputs/preprocessing/scaler.joblib")
+pca = joblib.load("outputs/preprocessing/S2_pca.joblib")   # None bila skenario tanpa PCA
+model = tf.keras.models.load_model("outputs/models/S2_best.keras")
+probs = model.predict(preprocess_image("foto.jpg", 128, scaler, pca))
+```
+
+Input model sudah berskala 0–1 (tidak ada layer Rescaling), jadi wajib lewat `preprocess_image`.
 
 ## 6. Skenario Isna (S1 dan S2)
 
-Konfigurasi awal ada di `configs/scenarios.json`. Nilai S1 dan S2 di dalamnya adalah konfigurasi baseline sementara agar pipeline dapat diuji. **Naisya bertanggung jawab merancang enam skenario kelompok**, jadi sebelum eksperimen resmi, samakan konfigurasi S1/S2 dengan rancangan final Naisya. Jangan mengklaim konfigurasi sementara ini sebagai rancangan final kelompok tanpa persetujuan.
+Konfigurasi awal ada di `configs/scenarios.json`. S1 = baseline, S2 = PCA, keduanya memakai arsitektur S6 lama agar yang dibandingkan hanya pengaruh PCA/imbalance. **Naisya bertanggung jawab merancang enam skenario kelompok**, jadi sebelum eksperimen resmi, samakan konfigurasi S1/S2 dengan rancangan final Naisya. Jangan mengklaim konfigurasi sementara ini sebagai rancangan final kelompok tanpa persetujuan.
 
 Jalankan:
 ```
-python src/train_scenario.py --scenario S1
-python src/train_scenario.py --scenario S2
+python src/train_scenario.py --scenario S1 --data-dir data/raw/dataset
+python src/train_scenario.py --scenario S2 --data-dir data/raw/dataset
+# atau sekaligus:
+python src/train_all_scenarios.py --scenarios S1 S2
 ```
 Training menggunakan Custom CNN empat blok konvolusi, Batch Normalization, MaxPooling, Global Average Pooling, Dense, Dropout, dan Softmax. Model terbaik dan model final disimpan dalam format `.keras`.
 
