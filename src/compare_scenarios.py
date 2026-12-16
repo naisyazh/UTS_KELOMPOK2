@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
 """
-Comprehensive comparison of all 6 CNN scenarios.
+Perbandingan lengkap 6 skenario CNN sesuai tabel soal UTS Kelompok 2.
 
-Outputs:
-  - outputs/comparison/comparison_table.csv       : Rekap semua metrik
-  - outputs/comparison/comparison_table.xlsx      : Excel dengan formatting
-  - outputs/comparison/timing_analysis.csv        : Analisis waktu training & testing
-  - outputs/comparison/best_scenario.json         : Info skenario terbaik
-  - outputs/plots/comparison_*.png                : Grafik perbandingan visual
-  - outputs/comparison/analysis_report.md         : Laporan analisis lengkap
+Skenario:
+  S1 – Baseline              (tanpa PCA, tanpa imbalanced)
+  S2 – PCA                   (dengan PCA, tanpa imbalanced)
+  S3 – Imbalanced 1 (ROS)    (tanpa PCA, dengan ROS)
+  S4 – Imbalanced 2 (SMOTE)  (tanpa PCA, dengan SMOTE)
+  S5 – PCA + ROS             (dengan PCA + ROS)
+  S6 – PCA + SMOTE           (dengan PCA + SMOTE)
 
-Created by Naisya for UTS Kelompok 2 scenario comparison.
+Output:
+  outputs/comparison/comparison_table.csv
+  outputs/comparison/comparison_table.xlsx
+  outputs/comparison/timing_analysis.csv
+  outputs/comparison/best_scenario.json
+  outputs/comparison/analysis_report.md
+  outputs/plots/comparison_*.png
+
+Dikerjakan oleh Naisya – UTS Kelompok 2.
 """
 
 from pathlib import Path
 import json
-import os
 import sys
 
 import numpy as np
@@ -24,31 +31,30 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
-from matplotlib.gridspec import GridSpec
-import matplotlib.ticker as mticker
 
 # ─────────────────────────────────────────────────────────────────────────────
-# CONSTANTS
+# KONSTANTA
 # ─────────────────────────────────────────────────────────────────────────────
 
 SCENARIOS = ["S1", "S2", "S3", "S4", "S5", "S6"]
 
-SCENARIO_LABELS = {
-    "S1": "S1: Shallow\n(3 blocks, LR=0.001)",
-    "S2": "S2: Standard Deep\n(4 blocks, LR=0.001)",
-    "S3": "S3: Deep + High Reg.\n(5 blocks, LR=0.0005)",
-    "S4": "S4: Large Batch\n(batch=64, LR=0.0003)",
-    "S5": "S5: Small Batch\n(batch=16, LR=0.002)",
-    "S6": "S6: Wide + Aug.\n(4 blocks, filters 64-512)",
+# Label singkat sesuai tabel soal
+SCENARIO_SHORT = {
+    "S1": "S1: Baseline",
+    "S2": "S2: PCA",
+    "S3": "S3: Imbalanced 1\n(ROS)",
+    "S4": "S4: Imbalanced 2\n(SMOTE)",
+    "S5": "S5: PCA+ROS",
+    "S6": "S6: PCA+SMOTE",
 }
 
-SCENARIO_SHORT = {
-    "S1": "S1: Shallow",
-    "S2": "S2: Standard",
-    "S3": "S3: Deep+Reg",
-    "S4": "S4: LargeBatch",
-    "S5": "S5: SmallBatch",
-    "S6": "S6: Wide+Aug",
+SCENARIO_LABEL_FULL = {
+    "S1": "S1 – Baseline\n(tanpa PCA, tanpa imbalanced)",
+    "S2": "S2 – PCA\n(PCA 95%, tanpa imbalanced)",
+    "S3": "S3 – Imbalanced 1\n(ROS, tanpa PCA)",
+    "S4": "S4 – Imbalanced 2\n(SMOTE, tanpa PCA)",
+    "S5": "S5 – PCA + ROS",
+    "S6": "S6 – PCA + SMOTE",
 }
 
 CLASS_NAMES = ["Bacterialblight", "Blast", "Brownspot", "Tungro"]
@@ -65,15 +71,13 @@ COLORS = {
 METRICS_DIR = Path("outputs/metrics")
 PLOTS_DIR   = Path("outputs/plots")
 COMP_DIR    = Path("outputs/comparison")
-LOGS_DIR    = METRICS_DIR  # CSV training logs are saved there by train_scenario.py
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# HELPERS
+# LOADER
 # ─────────────────────────────────────────────────────────────────────────────
 
 def load_metrics(scenarios=SCENARIOS):
-    """Load per-scenario metrics JSON files."""
     records = {}
     missing = []
     for s in scenarios:
@@ -84,12 +88,11 @@ def load_metrics(scenarios=SCENARIOS):
         else:
             missing.append(str(path))
     if missing:
-        print(f"⚠️  Missing metric files:\n  " + "\n  ".join(missing))
+        print(f"⚠️  File metrik belum ada:\n  " + "\n  ".join(missing))
     return records
 
 
 def load_training_logs(scenarios=SCENARIOS):
-    """Load per-scenario CSV training logs produced by CSVLogger."""
     logs = {}
     for s in scenarios:
         path = METRICS_DIR / f"{s}_training_log.csv"
@@ -97,12 +100,11 @@ def load_training_logs(scenarios=SCENARIOS):
             try:
                 logs[s] = pd.read_csv(path)
             except Exception as e:
-                print(f"⚠️  Could not read {path}: {e}")
+                print(f"⚠️  Tidak bisa baca {path}: {e}")
     return logs
 
 
 def load_config():
-    """Load scenarios.json configuration."""
     cfg_path = Path("configs/scenarios.json")
     if not cfg_path.exists():
         return {}
@@ -111,27 +113,10 @@ def load_config():
 
 
 def load_class_report(scenario):
-    """Load per-class classification report CSV for one scenario."""
     path = METRICS_DIR / f"{scenario}_classification_report.csv"
     if path.exists():
         return pd.read_csv(path, index_col=0)
     return None
-
-
-def fmt_pct(val):
-    if val is None or (isinstance(val, float) and np.isnan(val)):
-        return "N/A"
-    return f"{val * 100:.2f}%"
-
-
-def fmt_sec(val):
-    if val is None or (isinstance(val, float) and np.isnan(val)):
-        return "N/A"
-    if val >= 3600:
-        return f"{val/3600:.2f} jam"
-    if val >= 60:
-        return f"{val/60:.2f} menit"
-    return f"{val:.1f} detik"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -139,9 +124,11 @@ def fmt_sec(val):
 # ─────────────────────────────────────────────────────────────────────────────
 
 def build_comparison_df(metrics_dict, config_data):
-    """Create the master comparison DataFrame."""
+    """
+    Buat DataFrame perbandingan dari file metrik asli.
+    Semua angka diambil langsung dari JSON metrics — tidak ada hardcode.
+    """
     rows = []
-
     cfg_scenarios = config_data.get("scenarios", {})
 
     for s in SCENARIOS:
@@ -151,31 +138,40 @@ def build_comparison_df(metrics_dict, config_data):
         m   = metrics_dict[s]
         cfg = cfg_scenarios.get(s, {})
 
+        # Kolom preprocessing (dari metrics JSON)
+        use_pca   = m.get("use_pca", cfg.get("use_pca", False))
+        imbalance = m.get("imbalance", cfg.get("imbalance", "none"))
+        pca_comp  = m.get("pca_components", None)
+        pca_var   = m.get("pca_explained_variance", None)
+
         row = {
-            # ── Identification
-            "Skenario"         : s,
-            "Nama Skenario"    : cfg.get("name", m.get("scenario", s)),
-            # ── Architecture
-            "Jumlah Block"     : len(cfg.get("filters", [])),
-            "Filter (per block)": str(cfg.get("filters", [])),
-            "Dense Units"      : cfg.get("dense_units", "–"),
-            # ── Hyperparameters
-            "Learning Rate"    : cfg.get("learning_rate", "–"),
-            "Batch Size"       : cfg.get("batch_size", "–"),
-            "Dropout (Dense)"  : cfg.get("dropout", "–"),
-            "Conv Dropout"     : cfg.get("conv_dropout", "–"),
-            "Augmentasi"       : "Ya" if cfg.get("use_augmentation", True) else "Tidak",
-            "Rot. Factor"      : cfg.get("rotation_factor", "–"),
-            "Zoom Factor"      : cfg.get("zoom_factor", "–"),
-            # ── Performance Metrics
-            "Accuracy (%)"     : round(m.get("accuracy", 0.0) * 100, 2),
+            # Identifikasi
+            "Skenario"           : s,
+            "Nama Skenario"      : cfg.get("name", m.get("scenario", s)),
+            # Preprocessing
+            "PCA"                : "Ya" if use_pca else "Tidak",
+            "Komponen PCA"       : int(pca_comp) if pca_comp else "–",
+            "Varians PCA (%)"    : f"{pca_var*100:.1f}" if pca_var else "–",
+            "Imbalanced"         : imbalance.upper() if imbalance != "none" else "Tidak",
+            # Arsitektur (sama untuk semua)
+            "Filter (per block)" : str(cfg.get("filters", [64, 128, 256, 512])),
+            "Dense Units"        : cfg.get("dense_units", 512),
+            "Learning Rate"      : cfg.get("learning_rate", 0.0007),
+            "Batch Size"         : cfg.get("batch_size", 32),
+            "Dropout"            : cfg.get("dropout", 0.4),
+            # Metrik performa — langsung dari JSON, dikali 100 untuk persen
+            "Accuracy (%)"       : round(m.get("accuracy", 0.0) * 100, 2),
             "Precision Macro (%)": round(m.get("precision_macro", 0.0) * 100, 2),
-            "Recall Macro (%)" : round(m.get("recall_macro", 0.0) * 100, 2),
-            "F1-Score Macro (%)": round(m.get("f1_macro", 0.0) * 100, 2),
-            "AUC-ROC Macro"    : round(m.get("auc_roc_macro_ovr", 0.0) or 0.0, 4),
-            # ── Timing
-            "Training Time (s)": round(m.get("training_seconds", 0.0) or 0.0, 2),
-            "Testing Time (s)" : round(m.get("testing_seconds", 0.0) or 0.0, 2),
+            "Recall Macro (%)"   : round(m.get("recall_macro", 0.0) * 100, 2),
+            "F1-Score Macro (%)" : round(m.get("f1_macro", 0.0) * 100, 2),
+            "AUC-ROC Macro"      : round(float(m.get("auc_roc_macro_ovr") or 0.0), 4),
+            # Waktu
+            "Training Time (s)"  : round(m.get("training_seconds", 0.0) or 0.0, 2),
+            "Testing Time (s)"   : round(m.get("testing_seconds", 0.0) or 0.0, 2),
+            "Preprocessing (s)"  : round(m.get("preprocessing_seconds", 0.0) or 0.0, 2),
+            # Distribusi kelas training
+            "Distribusi Sebelum" : str(m.get("train_class_counts_before", "–")),
+            "Distribusi Sesudah" : str(m.get("train_class_counts_after", "–")),
         }
         rows.append(row)
 
@@ -190,153 +186,205 @@ def build_comparison_df(metrics_dict, config_data):
 # ─────────────────────────────────────────────────────────────────────────────
 
 def build_timing_df(comparison_df, training_logs):
-    """Build detailed timing analysis table."""
     rows = []
     for s in SCENARIOS:
         if s not in comparison_df.index:
             continue
-
-        row_data = comparison_df.loc[s]
-        train_sec = row_data["Training Time (s)"]
-        test_sec  = row_data["Testing Time (s)"]
-
-        # Epoch count from training log
-        epochs_run = None
-        if s in training_logs:
-            epochs_run = len(training_logs[s])
-
-        row = {
+        r = comparison_df.loc[s]
+        epochs_run = len(training_logs[s]) if s in training_logs else None
+        train_sec  = r["Training Time (s)"]
+        rows.append({
             "Skenario"               : s,
-            "Nama"                   : row_data["Nama Skenario"],
-            "Waktu Training (detik)" : train_sec,
+            "Nama"                   : r["Nama Skenario"],
+            "PCA"                    : r["PCA"],
+            "Imbalanced"             : r["Imbalanced"],
+            "Waktu Preprocessing (s)": r["Preprocessing (s)"],
+            "Waktu Training (s)"     : train_sec,
             "Waktu Training (menit)" : round(train_sec / 60, 2),
-            "Waktu Testing (detik)"  : test_sec,
+            "Waktu Testing (s)"      : r["Testing Time (s)"],
             "Epoch Berjalan"         : epochs_run if epochs_run else "–",
             "Avg Waktu/Epoch (s)"    : (
-                round(train_sec / epochs_run, 2)
-                if epochs_run else "–"
+                round(train_sec / epochs_run, 2) if epochs_run else "–"
             ),
-            "Batch Size"             : row_data["Batch Size"],
-            "Jumlah Block"           : row_data["Jumlah Block"],
-        }
-        rows.append(row)
-
+        })
     return pd.DataFrame(rows)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# PLOT HELPERS
+# SAVE CSV + XLSX
 # ─────────────────────────────────────────────────────────────────────────────
 
-def scenario_x_positions(n=6):
-    return list(range(n))
+def save_tables(comparison_df, timing_df, comp_dir):
+    comp_dir.mkdir(parents=True, exist_ok=True)
+
+    # CSV perbandingan utama
+    comparison_df.to_csv(comp_dir / "comparison_table.csv")
+    print(f"  ✓ Saved: {comp_dir / 'comparison_table.csv'}")
+
+    # CSV timing
+    timing_df.to_csv(comp_dir / "timing_analysis.csv", index=False)
+    print(f"  ✓ Saved: {comp_dir / 'timing_analysis.csv'}")
+
+    # Excel dengan formatting
+    try:
+        import openpyxl
+        from openpyxl.styles import Font, PatternFill, Alignment
+        from openpyxl.utils import get_column_letter
+
+        xlsx_path = comp_dir / "comparison_table.xlsx"
+        with pd.ExcelWriter(str(xlsx_path), engine="openpyxl") as writer:
+            comparison_df.to_excel(writer, sheet_name="Perbandingan", startrow=1)
+            timing_df.to_excel(writer, sheet_name="Timing", index=False)
+
+            wb = writer.book
+            ws = writer.sheets["Perbandingan"]
+
+            # Header style
+            header_fill = PatternFill("solid", fgColor="2F5496")
+            header_font = Font(color="FFFFFF", bold=True)
+            for cell in ws[2]:
+                cell.fill = header_fill
+                cell.font = header_font
+                cell.alignment = Alignment(horizontal="center")
+
+            # Judul
+            ws["A1"] = "Tabel Perbandingan 6 Skenario CNN – UTS Kelompok 2"
+            ws["A1"].font = Font(bold=True, size=13)
+            ws.merge_cells(f"A1:{get_column_letter(len(comparison_df.columns)+1)}1")
+
+            # Auto column width
+            for col in ws.columns:
+                max_len = max((len(str(c.value)) for c in col if c.value), default=10)
+                ws.column_dimensions[get_column_letter(col[0].column)].width = min(max_len + 4, 40)
+
+        print(f"  ✓ Saved: {xlsx_path}")
+    except ImportError:
+        print("  ⚠️  openpyxl tidak terinstall, skip .xlsx")
 
 
-def bar_chart(ax, values, labels, title, ylabel, color_map=None, fmt="{:.2f}%",
-              show_best=True):
-    """Generic bar chart with value annotations."""
-    xs = scenario_x_positions(len(labels))
-    colors = [color_map.get(s, "#999999") for s in labels] if color_map else ["#4E79A7"] * len(labels)
+# ─────────────────────────────────────────────────────────────────────────────
+# BEST SCENARIO JSON
+# ─────────────────────────────────────────────────────────────────────────────
 
-    bars = ax.bar(xs, values, color=colors, edgecolor="white", linewidth=0.8, width=0.6)
+def save_best_scenario(comparison_df, metrics_dict, config_data, comp_dir):
+    """
+    Tentukan skenario terbaik berdasarkan F1-Score Macro.
+    Semua angka diambil dari metrics JSON asli — tidak ada hardcode.
+    """
+    if comparison_df.empty:
+        return
+
+    best_s = comparison_df["F1-Score Macro (%)"].idxmax()
+    m = metrics_dict[best_s]
+    cfg = config_data.get("scenarios", {}).get(best_s, {})
+
+    best = {
+        "best_scenario"              : best_s,
+        "nama_skenario"              : cfg.get("name", best_s),
+        "metric_used_for_selection"  : "F1-Score Macro",
+        # Semua angka langsung dari file JSON — bukan dari tabel
+        "accuracy_pct"               : round(m.get("accuracy", 0.0) * 100, 4),
+        "precision_macro_pct"        : round(m.get("precision_macro", 0.0) * 100, 4),
+        "recall_macro_pct"           : round(m.get("recall_macro", 0.0) * 100, 4),
+        "f1_macro_pct"               : round(m.get("f1_macro", 0.0) * 100, 4),
+        "auc_roc_macro"              : round(float(m.get("auc_roc_macro_ovr") or 0.0), 6),
+        "training_seconds"           : m.get("training_seconds", 0.0),
+        "testing_seconds"            : m.get("testing_seconds", 0.0),
+        "preprocessing_seconds"      : m.get("preprocessing_seconds", 0.0),
+        # Konfigurasi arsitektur
+        "use_pca"                    : cfg.get("use_pca", False),
+        "pca_variance"               : cfg.get("pca_variance", None),
+        "imbalance"                  : cfg.get("imbalance", "none"),
+        "filters"                    : str(cfg.get("filters", [])),
+        "dense_units"                : cfg.get("dense_units", "–"),
+        "learning_rate"              : cfg.get("learning_rate", "–"),
+        "batch_size"                 : cfg.get("batch_size", "–"),
+        "dropout"                    : cfg.get("dropout", "–"),
+        # Semua skenario diurutkan berdasarkan F1
+        "ranking_by_f1": [
+            {
+                "rank"       : i + 1,
+                "skenario"   : s,
+                "nama"       : config_data.get("scenarios", {}).get(s, {}).get("name", s),
+                "f1_pct"     : round(metrics_dict[s].get("f1_macro", 0.0) * 100, 4),
+                "accuracy_pct": round(metrics_dict[s].get("accuracy", 0.0) * 100, 4),
+            }
+            for i, s in enumerate(
+                comparison_df["F1-Score Macro (%)"].sort_values(ascending=False).index
+            )
+            if s in metrics_dict
+        ],
+    }
+
+    path = comp_dir / "best_scenario.json"
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(best, f, indent=2, ensure_ascii=False)
+    print(f"  ✓ Saved: {path}")
+    print(f"\n  🏆 Skenario Terbaik: {best_s} ({cfg.get('name', best_s)})")
+    print(f"     F1-Score Macro : {best['f1_macro_pct']:.4f}%")
+    print(f"     Accuracy       : {best['accuracy_pct']:.4f}%")
+    print(f"     AUC-ROC        : {best['auc_roc_macro']:.6f}")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PLOT 1 — Performa Overview (2×2 bar charts)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _bar_chart(ax, values, labels, title, ylabel, highlight_best=True):
+    xs     = list(range(len(labels)))
+    colors = [COLORS.get(s, "#999999") for s in labels]
+    bars   = ax.bar(xs, values, color=colors, edgecolor="white", linewidth=0.8, width=0.65)
+
     ax.set_xticks(xs)
-    ax.set_xticklabels([SCENARIO_SHORT.get(s, s) for s in labels], fontsize=8, rotation=20, ha="right")
+    ax.set_xticklabels(
+        [SCENARIO_SHORT.get(s, s) for s in labels],
+        fontsize=8, rotation=20, ha="right"
+    )
     ax.set_ylabel(ylabel, fontsize=10)
-    ax.set_title(title, fontsize=11, fontweight="bold", pad=10)
+    ax.set_title(title, fontsize=11, fontweight="bold", pad=8)
     ax.grid(axis="y", linestyle="--", alpha=0.4)
     ax.spines[["top", "right"]].set_visible(False)
 
-    # Annotate bars
+    max_v = max(values) if values else 1
     for bar, val in zip(bars, values):
         ax.text(
             bar.get_x() + bar.get_width() / 2,
-            bar.get_height() + (max(values) * 0.01),
-            fmt.format(val),
+            bar.get_height() + max_v * 0.008,
+            f"{val:.2f}",
             ha="center", va="bottom", fontsize=8, fontweight="bold"
         )
 
-    # Highlight best bar
-    if show_best and values:
+    if highlight_best and values:
         best_idx = int(np.argmax(values))
         bars[best_idx].set_edgecolor("gold")
         bars[best_idx].set_linewidth(2.5)
-
     return bars
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# FIGURE 1: Performance Metrics Overview (2×2 grid)
-# ─────────────────────────────────────────────────────────────────────────────
 
 def plot_performance_overview(comparison_df, out_dir):
     scenarios = comparison_df.index.tolist()
     fig, axes = plt.subplots(2, 2, figsize=(16, 11))
     fig.suptitle(
-        "Perbandingan Kinerja 6 Skenario CNN – Rice Leaf Disease",
-        fontsize=15, fontweight="bold", y=0.98
+        "Perbandingan Performa 6 Skenario CNN\n(Baseline vs PCA vs Imbalanced vs Kombinasi)",
+        fontsize=14, fontweight="bold", y=0.98
     )
 
-    metrics_info = [
-        ("Accuracy (%)",       "Accuracy (%)",       axes[0, 0]),
-        ("F1-Score Macro (%)", "F1-Score Macro (%)", axes[0, 1]),
-        ("Precision Macro (%)", "Precision Macro (%)","Precision Macro (%)"),
-        ("Recall Macro (%)",   "Recall Macro (%)",   axes[1, 0]),
+    pairs = [
+        ("Accuracy (%)",        "Accuracy (%)",        axes[0, 0]),
+        ("F1-Score Macro (%)",  "F1-Score Macro (%)",  axes[0, 1]),
+        ("Precision Macro (%)", "Precision Macro (%)", axes[1, 0]),
+        ("Recall Macro (%)",    "Recall Macro (%)",    axes[1, 1]),
     ]
+    for col, ylabel, ax in pairs:
+        vals = comparison_df[col].tolist()
+        _bar_chart(ax, vals, scenarios, col, ylabel)
 
-    # Accuracy
-    bar_chart(
-        axes[0, 0],
-        comparison_df["Accuracy (%)"].tolist(),
-        scenarios,
-        "Accuracy (%)",
-        "Accuracy (%)",
-        COLORS,
-        fmt="{:.2f}%"
-    )
+    patches = [mpatches.Patch(color=COLORS[s], label=SCENARIO_SHORT[s].replace("\n", " "))
+               for s in scenarios]
+    fig.legend(handles=patches, loc="lower center", ncol=6,
+               fontsize=9, frameon=True, bbox_to_anchor=(0.5, 0.0))
+    fig.tight_layout(rect=[0, 0.05, 1, 0.97])
 
-    # F1-Score
-    bar_chart(
-        axes[0, 1],
-        comparison_df["F1-Score Macro (%)"].tolist(),
-        scenarios,
-        "F1-Score Macro (%)",
-        "F1-Score Macro (%)",
-        COLORS,
-        fmt="{:.2f}%"
-    )
-
-    # Precision
-    bar_chart(
-        axes[1, 0],
-        comparison_df["Precision Macro (%)"].tolist(),
-        scenarios,
-        "Precision Macro (%)",
-        "Precision Macro (%)",
-        COLORS,
-        fmt="{:.2f}%"
-    )
-
-    # AUC-ROC
-    auc_vals = comparison_df["AUC-ROC Macro"].tolist()
-    bar_chart(
-        axes[1, 1],
-        auc_vals,
-        scenarios,
-        "AUC-ROC Macro (OvR)",
-        "AUC-ROC",
-        COLORS,
-        fmt="{:.4f}",
-        show_best=True
-    )
-
-    # Legend
-    patches = [mpatches.Patch(color=COLORS[s], label=SCENARIO_SHORT[s]) for s in scenarios]
-    fig.legend(
-        handles=patches, loc="lower center", ncol=6,
-        fontsize=9, frameon=True, bbox_to_anchor=(0.5, 0.0)
-    )
-
-    fig.tight_layout(rect=[0, 0.04, 1, 0.97])
     path = out_dir / "comparison_performance_overview.png"
     fig.savefig(path, dpi=180, bbox_inches="tight")
     plt.close(fig)
@@ -344,71 +392,35 @@ def plot_performance_overview(comparison_df, out_dir):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# FIGURE 2: Training & Testing Time Analysis
+# PLOT 2 — Timing Analysis
 # ─────────────────────────────────────────────────────────────────────────────
 
 def plot_timing_analysis(comparison_df, training_logs, out_dir):
-    scenarios = comparison_df.index.tolist()
-
-    train_times = comparison_df["Training Time (s)"].tolist()
-    test_times  = comparison_df["Testing Time (s)"].tolist()
-
-    # Epoch counts from logs
-    epoch_counts = []
-    for s in scenarios:
-        if s in training_logs:
-            epoch_counts.append(len(training_logs[s]))
-        else:
-            epoch_counts.append(0)
+    scenarios    = comparison_df.index.tolist()
+    train_min    = [comparison_df.loc[s, "Training Time (s)"] / 60 for s in scenarios]
+    test_sec     = [comparison_df.loc[s, "Testing Time (s)"] for s in scenarios]
+    epoch_counts = [len(training_logs[s]) if s in training_logs else 0 for s in scenarios]
 
     fig, axes = plt.subplots(1, 3, figsize=(18, 6))
-    fig.suptitle(
-        "Analisis Waktu Training & Testing – 6 Skenario CNN",
-        fontsize=14, fontweight="bold"
-    )
+    fig.suptitle("Analisis Waktu Training & Testing – 6 Skenario CNN",
+                 fontsize=14, fontweight="bold")
 
-    # ── Training time (minutes)
-    train_min = [t / 60 for t in train_times]
-    bar_chart(
-        axes[0], train_min, scenarios,
-        "Waktu Training", "Waktu (menit)",
-        COLORS, fmt="{:.1f} mnt", show_best=False
-    )
-    # Highlight fastest (minimum time)
-    if train_min:
-        fastest_idx = int(np.argmin(train_min))
-        bars = axes[0].patches
-        if bars:
-            bars[fastest_idx].set_edgecolor("lime")
-            bars[fastest_idx].set_linewidth(2.5)
+    _bar_chart(axes[0], train_min, scenarios, "Waktu Training (menit)", "Menit", highlight_best=False)
+    _bar_chart(axes[1], test_sec, scenarios, "Waktu Testing / Inferensi (detik)", "Detik", highlight_best=False)
 
-    # ── Testing time (seconds)
-    bar_chart(
-        axes[1], test_times, scenarios,
-        "Waktu Testing (Inferensi)", "Waktu (detik)",
-        COLORS, fmt="{:.2f}s", show_best=False
-    )
-
-    # ── Epochs run
     if any(e > 0 for e in epoch_counts):
-        bar_chart(
-            axes[2], epoch_counts, scenarios,
-            "Jumlah Epoch Berjalan", "Epoch",
-            COLORS, fmt="{:.0f}", show_best=False
-        )
+        _bar_chart(axes[2], epoch_counts, scenarios, "Jumlah Epoch Berjalan", "Epoch", highlight_best=False)
     else:
-        axes[2].text(
-            0.5, 0.5, "Data training log\ntidak tersedia",
-            ha="center", va="center", fontsize=11,
-            transform=axes[2].transAxes
-        )
+        axes[2].text(0.5, 0.5, "Log training\nbelum tersedia",
+                     ha="center", va="center", transform=axes[2].transAxes, fontsize=11)
         axes[2].set_title("Jumlah Epoch Berjalan", fontsize=11, fontweight="bold")
 
-    # Legend
-    patches = [mpatches.Patch(color=COLORS[s], label=SCENARIO_SHORT[s]) for s in scenarios]
-    fig.legend(handles=patches, loc="lower center", ncol=6, fontsize=9, bbox_to_anchor=(0.5, -0.01))
-
+    patches = [mpatches.Patch(color=COLORS[s], label=SCENARIO_SHORT[s].replace("\n", " "))
+               for s in scenarios]
+    fig.legend(handles=patches, loc="lower center", ncol=6,
+               fontsize=9, bbox_to_anchor=(0.5, -0.01))
     fig.tight_layout(rect=[0, 0.06, 1, 0.95])
+
     path = out_dir / "comparison_timing_analysis.png"
     fig.savefig(path, dpi=180, bbox_inches="tight")
     plt.close(fig)
@@ -416,23 +428,21 @@ def plot_timing_analysis(comparison_df, training_logs, out_dir):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# FIGURE 3: Training Curves Overlay (Accuracy & Loss)
+# PLOT 3 — Training Curves Overlay
 # ─────────────────────────────────────────────────────────────────────────────
 
 def plot_training_curves_overlay(training_logs, out_dir):
     if not training_logs:
-        print("  ⚠️  No training logs available for curves overlay.")
+        print("  ⚠️  Tidak ada training log untuk kurva.")
         return
 
     fig, axes = plt.subplots(1, 2, figsize=(16, 6))
-    fig.suptitle(
-        "Kurva Training & Validation – Semua 6 Skenario CNN",
-        fontsize=14, fontweight="bold"
-    )
+    fig.suptitle("Kurva Training & Validation – 6 Skenario CNN",
+                 fontsize=14, fontweight="bold")
 
     for s, log in training_logs.items():
-        color = COLORS.get(s, "#999999")
-        label = SCENARIO_SHORT.get(s, s)
+        color  = COLORS.get(s, "#999999")
+        label  = SCENARIO_SHORT.get(s, s).replace("\n", " ")
         epochs = range(1, len(log) + 1)
 
         if "accuracy" in log.columns:
@@ -440,14 +450,14 @@ def plot_training_curves_overlay(training_logs, out_dir):
                          label=f"{label} Train", alpha=0.9)
         if "val_accuracy" in log.columns:
             axes[0].plot(epochs, log["val_accuracy"], color=color, linewidth=1.5,
-                         linestyle="--", label=f"{label} Val", alpha=0.7)
+                         linestyle="--", alpha=0.7)
 
         if "loss" in log.columns:
             axes[1].plot(epochs, log["loss"], color=color, linewidth=2,
                          label=f"{label} Train", alpha=0.9)
         if "val_loss" in log.columns:
             axes[1].plot(epochs, log["val_loss"], color=color, linewidth=1.5,
-                         linestyle="--", label=f"{label} Val", alpha=0.7)
+                         linestyle="--", alpha=0.7)
 
     for ax, metric in zip(axes, ["Accuracy", "Loss"]):
         ax.set_xlabel("Epoch", fontsize=11)
@@ -465,64 +475,51 @@ def plot_training_curves_overlay(training_logs, out_dir):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# FIGURE 4: Per-Class F1 Heatmap
+# PLOT 4 — Per-Class F1 Heatmap
 # ─────────────────────────────────────────────────────────────────────────────
 
 def plot_per_class_heatmap(out_dir):
-    per_class_data = {}
+    per_class = {}
     for s in SCENARIOS:
         report = load_class_report(s)
         if report is not None:
             row = {}
             for cls in CLASS_NAMES:
-                if cls in report.index:
-                    row[cls] = round(report.loc[cls, "f1-score"] * 100, 2)
-                else:
-                    row[cls] = None
-            per_class_data[s] = row
+                row[cls] = round(report.loc[cls, "f1-score"] * 100, 2) if cls in report.index else None
+            per_class[s] = row
 
-    if not per_class_data:
-        print("  ⚠️  No classification reports available for per-class heatmap.")
+    if not per_class:
+        print("  ⚠️  Tidak ada classification report untuk heatmap.")
         return
 
-    rows = []
-    for s, class_scores in per_class_data.items():
-        row = {"Skenario": SCENARIO_SHORT.get(s, s)}
-        row.update(class_scores)
-        rows.append(row)
+    rows = [{"Skenario": SCENARIO_SHORT.get(s, s).replace("\n", " "), **per_class[s]}
+            for s in SCENARIOS if s in per_class]
+    df = pd.DataFrame(rows).set_index("Skenario")[CLASS_NAMES]
 
-    df = pd.DataFrame(rows).set_index("Skenario")
-    df = df[CLASS_NAMES]
+    fig, ax = plt.subplots(figsize=(11, 5))
+    fig.suptitle("F1-Score per Kelas (%) – Heatmap 6 Skenario CNN",
+                 fontsize=13, fontweight="bold")
 
-    fig, ax = plt.subplots(figsize=(10, 5))
-    fig.suptitle(
-        "F1-Score per Kelas (%) – Heatmap Semua Skenario",
-        fontsize=13, fontweight="bold"
-    )
-
-    # Fill NaN with 0 for display
     matrix = df.fillna(0).values.astype(float)
-
     im = ax.imshow(matrix, aspect="auto", cmap="RdYlGn", vmin=50, vmax=100)
     fig.colorbar(im, ax=ax, label="F1-Score (%)")
 
     ax.set_xticks(range(len(CLASS_NAMES)))
     ax.set_xticklabels(CLASS_NAMES, fontsize=10, rotation=20, ha="right")
-
     ax.set_yticks(range(len(df)))
-    ax.set_yticklabels(df.index.tolist(), fontsize=10)
+    ax.set_yticklabels(df.index.tolist(), fontsize=9)
 
     for i in range(matrix.shape[0]):
         for j in range(matrix.shape[1]):
             val = matrix[i, j]
-            text_color = "black" if val > 70 else "white"
             ax.text(j, i, f"{val:.1f}%", ha="center", va="center",
-                    fontsize=10, fontweight="bold", color=text_color)
+                    fontsize=10, fontweight="bold",
+                    color="black" if val > 70 else "white")
 
     ax.set_xlabel("Kelas Penyakit", fontsize=11)
     ax.set_ylabel("Skenario", fontsize=11)
-
     fig.tight_layout()
+
     path = out_dir / "comparison_per_class_f1_heatmap.png"
     fig.savefig(path, dpi=180, bbox_inches="tight")
     plt.close(fig)
@@ -530,30 +527,26 @@ def plot_per_class_heatmap(out_dir):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# FIGURE 5: Radar / Spider Chart (Multi-metric comparison)
+# PLOT 5 — Radar Chart
 # ─────────────────────────────────────────────────────────────────────────────
 
 def plot_radar_chart(comparison_df, out_dir):
-    scenarios = comparison_df.index.tolist()
-
-    radar_metrics = ["Accuracy (%)", "Precision Macro (%)", "Recall Macro (%)", "F1-Score Macro (%)"]
-    radar_labels  = ["Accuracy", "Precision", "Recall", "F1-Score"]
-
-    num_vars = len(radar_metrics)
-    angles   = np.linspace(0, 2 * np.pi, num_vars, endpoint=False).tolist()
-    angles  += angles[:1]  # close polygon
+    scenarios      = comparison_df.index.tolist()
+    radar_metrics  = ["Accuracy (%)", "Precision Macro (%)", "Recall Macro (%)", "F1-Score Macro (%)"]
+    radar_labels   = ["Accuracy", "Precision", "Recall", "F1-Score"]
+    num_vars       = len(radar_metrics)
+    angles         = np.linspace(0, 2 * np.pi, num_vars, endpoint=False).tolist()
+    angles        += angles[:1]
 
     fig, ax = plt.subplots(figsize=(9, 8), subplot_kw={"polar": True})
-    fig.suptitle(
-        "Radar Chart – Perbandingan Multi-Metrik Semua Skenario",
-        fontsize=13, fontweight="bold", y=1.02
-    )
+    fig.suptitle("Radar Chart – Perbandingan Multi-Metrik 6 Skenario CNN",
+                 fontsize=13, fontweight="bold", y=1.02)
 
     for s in scenarios:
-        values = [comparison_df.loc[s, m] for m in radar_metrics]
-        values += values[:1]
-        color  = COLORS.get(s, "#999999")
-        ax.plot(angles, values, color=color, linewidth=2, label=SCENARIO_SHORT.get(s, s))
+        values  = [comparison_df.loc[s, m] for m in radar_metrics] + [comparison_df.loc[s, radar_metrics[0]]]
+        color   = COLORS.get(s, "#999999")
+        ax.plot(angles, values, color=color, linewidth=2,
+                label=SCENARIO_SHORT.get(s, s).replace("\n", " "))
         ax.fill(angles, values, color=color, alpha=0.1)
 
     ax.set_xticks(angles[:-1])
@@ -562,8 +555,7 @@ def plot_radar_chart(comparison_df, out_dir):
     ax.set_yticks([20, 40, 60, 80, 100])
     ax.set_yticklabels(["20%", "40%", "60%", "80%", "100%"], fontsize=8)
     ax.grid(color="grey", linestyle="--", linewidth=0.5, alpha=0.6)
-
-    ax.legend(loc="upper right", bbox_to_anchor=(1.35, 1.1), fontsize=9)
+    ax.legend(loc="upper right", bbox_to_anchor=(1.4, 1.1), fontsize=9)
 
     fig.tight_layout()
     path = out_dir / "comparison_radar_chart.png"
@@ -573,48 +565,32 @@ def plot_radar_chart(comparison_df, out_dir):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# FIGURE 6: Scatter Plot – Accuracy vs Training Time
+# PLOT 6 — Accuracy vs Training Time (Scatter)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def plot_accuracy_vs_time(comparison_df, out_dir):
     scenarios = comparison_df.index.tolist()
-
-    fig, ax = plt.subplots(figsize=(10, 6))
-    fig.suptitle(
-        "Accuracy vs Waktu Training – Trade-off Efisiensi",
-        fontsize=13, fontweight="bold"
-    )
+    fig, ax   = plt.subplots(figsize=(10, 6))
+    fig.suptitle("Accuracy vs Waktu Training – Trade-off Efisiensi",
+                 fontsize=13, fontweight="bold")
 
     for s in scenarios:
-        x = comparison_df.loc[s, "Training Time (s)"] / 60   # minutes
-        y = comparison_df.loc[s, "Accuracy (%)"]
+        x     = comparison_df.loc[s, "Training Time (s)"] / 60
+        y     = comparison_df.loc[s, "Accuracy (%)"]
         color = COLORS.get(s, "#999999")
-
-        ax.scatter(x, y, s=180, color=color, edgecolors="white",
-                   linewidths=1.5, zorder=5)
+        ax.scatter(x, y, s=200, color=color, edgecolors="white", linewidths=1.5, zorder=5)
         ax.annotate(
-            SCENARIO_SHORT.get(s, s),
-            (x, y),
-            textcoords="offset points",
-            xytext=(8, 5),
-            fontsize=9,
-            color=color,
-            fontweight="bold"
+            SCENARIO_SHORT.get(s, s).replace("\n", " "),
+            (x, y), textcoords="offset points", xytext=(8, 5),
+            fontsize=9, color=color, fontweight="bold"
         )
 
     ax.set_xlabel("Waktu Training (menit)", fontsize=11)
     ax.set_ylabel("Test Accuracy (%)", fontsize=11)
     ax.grid(linestyle="--", alpha=0.5)
     ax.spines[["top", "right"]].set_visible(False)
-
-    # Add "ideal zone" annotation
-    ax.annotate(
-        "Ideal: Akurasi tinggi,\nwaktu singkat →",
-        xy=(ax.get_xlim()[0] * 1.05, ax.get_ylim()[1] * 0.98),
-        fontsize=9, color="green", style="italic"
-    )
-
     fig.tight_layout()
+
     path = out_dir / "comparison_accuracy_vs_time.png"
     fig.savefig(path, dpi=180, bbox_inches="tight")
     plt.close(fig)
@@ -622,684 +598,265 @@ def plot_accuracy_vs_time(comparison_df, out_dir):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# FIGURE 7: Hyperparameter Summary Heatmap
+# PLOT 7 — Pengaruh PCA & Imbalanced (grouped bar)
 # ─────────────────────────────────────────────────────────────────────────────
 
-def plot_hyperparameter_summary(comparison_df, out_dir):
-    """Visual table of hyperparameters across scenarios."""
-    scenarios = comparison_df.index.tolist()
+def plot_effect_analysis(comparison_df, out_dir):
+    """
+    Visualisasi pengaruh PCA dan metode imbalanced secara terpisah.
+    Membandingkan pasangan skenario yang relevan:
+      - Pengaruh PCA       : S1 vs S2, S3 vs S5, S4 vs S6
+      - Pengaruh Imbalanced: S1 vs S3, S1 vs S4, S2 vs S5, S2 vs S6
+    """
+    if comparison_df.empty:
+        return
 
-    hyper_metrics = ["Jumlah Block", "Dense Units", "Learning Rate",
-                     "Batch Size", "Dropout (Dense)", "Conv Dropout"]
-    
-    # Normalize values for coloring
-    matrix = []
-    for s in scenarios:
-        row = []
-        for m in hyper_metrics:
-            val = comparison_df.loc[s, m] if m in comparison_df.columns else 0
-            try:
-                row.append(float(val))
-            except (ValueError, TypeError):
-                row.append(0.0)
-        matrix.append(row)
+    scenarios_avail = set(comparison_df.index)
+    metric = "F1-Score Macro (%)"
 
-    matrix = np.array(matrix, dtype=float)
+    fig, axes = plt.subplots(1, 2, figsize=(16, 7))
+    fig.suptitle("Analisis Pengaruh PCA & Imbalanced terhadap F1-Score Macro",
+                 fontsize=13, fontweight="bold")
 
-    # Normalize per column
-    matrix_norm = np.zeros_like(matrix)
-    for j in range(matrix.shape[1]):
-        col = matrix[:, j]
-        col_range = col.max() - col.min()
-        if col_range > 0:
-            matrix_norm[:, j] = (col - col.min()) / col_range
-        else:
-            matrix_norm[:, j] = 0.5
+    # ── Pengaruh PCA (bandingkan pasangan)
+    pca_pairs = [("S1", "S2"), ("S3", "S5"), ("S4", "S6")]
+    pair_labels = ["Baseline\nvs PCA", "ROS\nvs PCA+ROS", "SMOTE\nvs PCA+SMOTE"]
+    x = np.arange(len(pca_pairs))
+    w = 0.35
 
-    fig, ax = plt.subplots(figsize=(12, 5))
-    fig.suptitle(
-        "Peta Hyperparameter – 6 Skenario CNN (Warna = Nilai Relatif)",
-        fontsize=12, fontweight="bold"
-    )
+    ax = axes[0]
+    for i, (s_no, s_yes) in enumerate(pca_pairs):
+        v_no  = comparison_df.loc[s_no, metric]  if s_no  in scenarios_avail else 0
+        v_yes = comparison_df.loc[s_yes, metric] if s_yes in scenarios_avail else 0
+        bar1 = ax.bar(x[i] - w/2, v_no,  w, color=COLORS.get(s_no, "#aaa"),  label=s_no  if i == 0 else "")
+        bar2 = ax.bar(x[i] + w/2, v_yes, w, color=COLORS.get(s_yes, "#aaa"), label=s_yes if i == 0 else "")
+        ax.text(x[i] - w/2, v_no  + 0.3, f"{v_no:.1f}%",  ha="center", fontsize=8, fontweight="bold")
+        ax.text(x[i] + w/2, v_yes + 0.3, f"{v_yes:.1f}%", ha="center", fontsize=8, fontweight="bold")
 
-    im = ax.imshow(matrix_norm.T, aspect="auto", cmap="YlOrRd", vmin=0, vmax=1)
-    fig.colorbar(im, ax=ax, label="Nilai Relatif (0 = rendah, 1 = tinggi)")
+    ax.set_xticks(x)
+    ax.set_xticklabels(pair_labels, fontsize=10)
+    ax.set_ylabel("F1-Score Macro (%)", fontsize=11)
+    ax.set_title("Pengaruh PCA\n(batang kiri = tanpa PCA, kanan = dengan PCA)",
+                 fontsize=11, fontweight="bold")
+    ax.grid(axis="y", linestyle="--", alpha=0.4)
+    ax.spines[["top", "right"]].set_visible(False)
 
-    ax.set_yticks(range(len(hyper_metrics)))
-    ax.set_yticklabels(hyper_metrics, fontsize=10)
+    # Tambah legend manual
+    no_pca_patch  = mpatches.Patch(color="#888888", label="Tanpa PCA")
+    yes_pca_patch = mpatches.Patch(color="#444444", label="Dengan PCA")
 
-    ax.set_xticks(range(len(scenarios)))
-    ax.set_xticklabels([SCENARIO_SHORT.get(s, s) for s in scenarios], fontsize=9, rotation=20, ha="right")
-
-    # Annotate with actual values
-    for i, s in enumerate(scenarios):
-        for j, m in enumerate(hyper_metrics):
-            val = comparison_df.loc[s, m] if m in comparison_df.columns else "–"
-            ax.text(i, j, str(val), ha="center", va="center", fontsize=8,
-                    fontweight="bold", color="black")
+    # ── Pengaruh Imbalanced (S1 baseline vs S3 ROS vs S4 SMOTE)
+    ax2 = axes[1]
+    imb_scenarios = ["S1", "S3", "S4"]
+    imb_labels    = ["Baseline\n(none)", "ROS", "SMOTE"]
+    imb_vals      = [comparison_df.loc[s, metric] if s in scenarios_avail else 0
+                     for s in imb_scenarios]
+    imb_colors    = [COLORS.get(s, "#aaa") for s in imb_scenarios]
+    bars          = ax2.bar(range(len(imb_scenarios)), imb_vals, color=imb_colors,
+                            edgecolor="white", linewidth=0.8, width=0.5)
+    for bar, val in zip(bars, imb_vals):
+        ax2.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.2,
+                 f"{val:.2f}%", ha="center", fontsize=9, fontweight="bold")
+    ax2.set_xticks(range(len(imb_scenarios)))
+    ax2.set_xticklabels(imb_labels, fontsize=11)
+    ax2.set_ylabel("F1-Score Macro (%)", fontsize=11)
+    ax2.set_title("Pengaruh Metode Imbalanced\n(tanpa PCA)",
+                  fontsize=11, fontweight="bold")
+    ax2.grid(axis="y", linestyle="--", alpha=0.4)
+    ax2.spines[["top", "right"]].set_visible(False)
 
     fig.tight_layout()
-    path = out_dir / "comparison_hyperparameter_map.png"
+    path = out_dir / "comparison_effect_analysis.png"
     fig.savefig(path, dpi=180, bbox_inches="tight")
     plt.close(fig)
     print(f"  ✓ Saved: {path}")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# GENERATE MARKDOWN ANALYSIS REPORT
+# MARKDOWN REPORT
 # ─────────────────────────────────────────────────────────────────────────────
 
-def generate_analysis_report(comparison_df, training_logs, config_data, comp_dir):
-    """Generate a comprehensive Markdown analysis report."""
-    scenarios = comparison_df.index.tolist()
-
+def generate_analysis_report(comparison_df, training_logs, metrics_dict, config_data, comp_dir):
     if comparison_df.empty:
-        print("  ⚠️  No data available for report generation.")
+        print("  ⚠️  Tidak ada data untuk laporan.")
         return
 
-    best_acc_s   = comparison_df["Accuracy (%)"].idxmax()
-    best_f1_s    = comparison_df["F1-Score Macro (%)"].idxmax()
-    best_auc_s   = comparison_df["AUC-ROC Macro"].idxmax()
-    fastest_s    = comparison_df["Training Time (s)"].idxmin()
-
-    best_acc_v   = comparison_df.loc[best_acc_s, "Accuracy (%)"]
-    best_f1_v    = comparison_df.loc[best_f1_s, "F1-Score Macro (%)"]
-    best_auc_v   = comparison_df.loc[best_auc_s, "AUC-ROC Macro"]
-    fastest_v    = comparison_df.loc[fastest_s, "Training Time (s)"] / 60
-
-    cfg_scenarios = config_data.get("scenarios", {})
-
-    # Determine overall best scenario (by F1-Score)
-    overall_best = best_f1_s
+    best_s  = comparison_df["F1-Score Macro (%)"].idxmax()
+    best_m  = metrics_dict[best_s]
+    cfg_sc  = config_data.get("scenarios", {})
 
     lines = []
-    lines.append("# Laporan Analisis Perbandingan 6 Skenario CNN")
-    lines.append("")
-    lines.append("**Dikerjakan oleh: Naisya** | UTS Kelompok 2 – Rice Leaf Disease Classification")
-    lines.append("")
-    lines.append("---")
-    lines.append("")
-    lines.append("## 1. Ringkasan Eksperimen")
-    lines.append("")
-    lines.append("Dataset yang digunakan adalah citra daun padi dengan 4 kelas penyakit:")
-    lines.append("**Bacterialblight, Blast, Brownspot, Tungro**.")
-    lines.append("Seluruh skenario menggunakan arsitektur Custom CNN yang sama dengan variasi")
-    lines.append("pada kedalaman jaringan, ukuran filter, learning rate, batch size, dropout, dan augmentasi.")
-    lines.append("")
-    lines.append("### Konfigurasi Umum Semua Skenario")
-    lines.append("- Input image: 128×128 piksel, 3 channel (RGB)")
-    lines.append("- Normalisasi: Rescaling 1/255")
-    lines.append("- Optimizer: Adam")
-    lines.append("- Loss: Sparse Categorical Crossentropy")
-    lines.append("- Penanganan imbalance: Class weight balanced")
-    lines.append("- Early stopping berdasarkan val_loss (patience = 8)")
-    lines.append("- Validation split: 15% dari data training")
-    lines.append("")
-    lines.append("---")
-    lines.append("")
-    lines.append("## 2. Rancangan Arsitektur CNN")
-    lines.append("")
-    lines.append("Arsitektur Custom CNN yang dirancang memiliki komponen tetap berikut:")
-    lines.append("")
-    lines.append("```")
-    lines.append("Input Layer (128×128×3)")
-    lines.append("│")
-    lines.append("├── Rescaling (÷255)")
-    lines.append("├── Augmentasi (RandomFlip, RandomRotation, RandomZoom) [hanya training]")
-    lines.append("│")
-    lines.append("├── [Conv Block 1]  Conv2D(F1) → BatchNorm → MaxPool(2×2) → [ConvDropout?]")
-    lines.append("├── [Conv Block 2]  Conv2D(F2) → BatchNorm → MaxPool(2×2) → [ConvDropout?]")
-    lines.append("├── [Conv Block N]  ...tergantung skenario (3–5 blok)")
-    lines.append("│")
-    lines.append("├── GlobalAveragePooling2D")
-    lines.append("├── Dense(D) → ReLU")
-    lines.append("├── Dropout(p)")
-    lines.append("│")
-    lines.append("└── Dense(4) → Softmax")
-    lines.append("```")
-    lines.append("")
-    lines.append("**Alasan desain:**")
-    lines.append("- **BatchNormalization** setelah setiap Conv2D menstabilkan distribusi aktivasi,")
-    lines.append("  mempercepat konvergensi, dan bertindak sebagai regularizer implisit.")
-    lines.append("- **GlobalAveragePooling2D** (bukan Flatten) mengurangi parameter secara drastis")
-    lines.append("  dan meningkatkan ketahanan terhadap overfitting.")
-    lines.append("- **Dropout ganda** (opsional pada conv, wajib pada dense) memberikan")
-    lines.append("  fleksibilitas kontrol regularisasi per skenario.")
-    lines.append("")
-    lines.append("---")
-    lines.append("")
-    lines.append("## 3. Deskripsi 6 Skenario")
-    lines.append("")
+    lines += [
+        "# Laporan Analisis Perbandingan 6 Skenario CNN",
+        "",
+        "**Dikerjakan oleh: Naisya** | UTS Kelompok 2 – Rice Leaf Disease Classification",
+        "",
+        "---",
+        "",
+        "## 1. Ringkasan Eksperimen",
+        "",
+        "Dataset: citra daun padi dengan 4 kelas penyakit — **Bacterialblight, Blast, Brownspot, Tungro**.",
+        "",
+        "Eksperimen ini membandingkan **6 skenario preprocessing** dengan arsitektur CNN yang **identik**",
+        "untuk semua skenario. Dengan menjaga arsitektur tetap sama, perbandingan ini secara murni",
+        "mengukur pengaruh **PCA** dan **metode penanganan imbalanced** terhadap performa model.",
+        "",
+        "### Arsitektur CNN (sama untuk semua skenario)",
+        "- Input: 128×128 piksel, 3 channel (RGB)",
+        "- Normalisasi: MinMaxScaler (piksel 0–255 → 0–1)",
+        "- Conv Blocks: 4 blok → filter [64, 128, 256, 512], BatchNorm, MaxPool, Dropout(0.15)",
+        "- GlobalAveragePooling2D → Dense(512) → Dropout(0.4) → Softmax(4 kelas)",
+        "- Optimizer: Adam (lr=0.0007) | Loss: Sparse Categorical Crossentropy",
+        "- Early stopping: patience=8, monitor=val_loss",
+        "- Augmentasi: flip, rotasi±20%, zoom±20%, brightness±0.2, contrast±0.2,",
+        "  saturation±0.3, hue±0.03, blur (prob=0.3)",
+        "",
+        "---",
+        "",
+        "## 2. Desain 6 Skenario",
+        "",
+        "| Skenario | Nama | PCA | Imbalanced |",
+        "|----------|------|-----|------------|",
+    ]
 
-    scenario_descriptions = {
-        "S1": {
-            "judul": "S1 – Baseline Shallow Network",
-            "deskripsi": "Jaringan CNN paling sederhana dengan 3 blok konvolusi. Dirancang sebagai "
-                         "baseline untuk mengukur seberapa jauh performa minimum yang bisa dicapai "
-                         "dengan arsitektur ringan. Dropout minimal dan tidak ada conv_dropout.",
-            "hipotesis": "Performa lebih rendah karena kapasitas representasi terbatas, "
-                         "tetapi training paling cepat dan risiko overfitting paling kecil.",
-        },
-        "S2": {
-            "judul": "S2 – Standard Deep Network",
-            "deskripsi": "Konfigurasi standar dengan 4 blok konvolusi, filter 32-64-128-256, dan "
-                         "dense 256 unit. Ini adalah skenario 'tengah-tengah' yang umumnya digunakan "
-                         "sebagai titik referensi dalam penelitian CNN.",
-            "hipotesis": "Performa baik dengan keseimbangan antara kapasitas model dan risiko overfitting.",
-        },
-        "S3": {
-            "judul": "S3 – Deep Network dengan High Regularization",
-            "deskripsi": "Jaringan CNN terdalam (5 blok) dengan filter hingga 512, namun dikombinasikan "
-                         "dengan dropout yang lebih agresif (conv_dropout=0.2, dropout=0.5) dan "
-                         "learning rate yang lebih rendah (0.0005). Augmentasi diperkuat.",
-            "hipotesis": "Kapasitas tinggi dengan regularisasi kuat berpotensi mencapai performa terbaik, "
-                         "namun training paling lama dan mungkin sulit konvergen.",
-        },
-        "S4": {
-            "judul": "S4 – Large Batch dengan Lower Learning Rate",
-            "deskripsi": "Menggunakan batch size 64 (dua kali lebih besar dari skenario lain) dengan "
-                         "learning rate yang lebih rendah (0.0003). Arsitektur sama dengan S2 "
-                         "untuk mengisolasi efek batch size dan learning rate.",
-            "hipotesis": "Batch besar menghasilkan estimasi gradien yang lebih stabil; learning rate "
-                         "rendah mencegah overshooting. Konvergensi lebih lambat namun lebih stabil.",
-        },
-        "S5": {
-            "judul": "S5 – Small Batch dengan Higher Learning Rate",
-            "deskripsi": "Kebalikan dari S4: batch size 16 dengan learning rate lebih tinggi (0.002). "
-                         "Noise pada estimasi gradien dari batch kecil dapat membantu keluar dari "
-                         "local minima.",
-            "hipotesis": "Potensi lebih tinggi untuk menemukan minima yang lebih baik, tetapi "
-                         "training lebih tidak stabil dan waktu per epoch lebih lama.",
-        },
-        "S6": {
-            "judul": "S6 – Wide Network dengan Strong Augmentation",
-            "deskripsi": "Arsitektur lebih lebar (filter mulai dari 64, bukan 32) hingga 512, dengan "
-                         "dense 512 unit. Augmentasi diperkuat dua kali lipat (rotation 0.2, zoom 0.2). "
-                         "Dirancang untuk menangkap variasi visual yang lebih luas.",
-            "hipotesis": "Filter yang lebih banyak memungkinkan ekstraksi fitur lebih kaya; "
-                         "augmentasi kuat meningkatkan generalisasi. Membutuhkan lebih banyak memori.",
-        },
-    }
+    for s in SCENARIOS:
+        cfg = cfg_sc.get(s, {})
+        pca = "Ya (95%)" if cfg.get("use_pca", False) else "Tidak"
+        imb = cfg.get("imbalance", "none").upper()
+        imb = "Tidak" if imb == "NONE" else imb
+        lines.append(f"| {s} | {cfg.get('name', s)} | {pca} | {imb} |")
 
-    for s, info in scenario_descriptions.items():
-        cfg = cfg_scenarios.get(s, {})
-        lines.append(f"### {info['judul']}")
-        lines.append("")
-        lines.append(f"**Deskripsi:** {info['deskripsi']}")
-        lines.append("")
-        lines.append(f"**Hipotesis:** {info['hipotesis']}")
-        lines.append("")
-        lines.append("**Hyperparameter:**")
-        lines.append(f"| Parameter | Nilai |")
-        lines.append(f"|---|---|")
-        lines.append(f"| Jumlah Conv Block | {len(cfg.get('filters', []))} |")
-        lines.append(f"| Filter (per block) | {cfg.get('filters', '–')} |")
-        lines.append(f"| Dense Units | {cfg.get('dense_units', '–')} |")
-        lines.append(f"| Learning Rate | {cfg.get('learning_rate', '–')} |")
-        lines.append(f"| Batch Size | {cfg.get('batch_size', '–')} |")
-        lines.append(f"| Dropout (Dense) | {cfg.get('dropout', '–')} |")
-        lines.append(f"| Conv Dropout | {cfg.get('conv_dropout', '–')} |")
-        lines.append(f"| Rotation Factor | {cfg.get('rotation_factor', '–')} |")
-        lines.append(f"| Zoom Factor | {cfg.get('zoom_factor', '–')} |")
-        lines.append("")
+    lines += [
+        "",
+        "---",
+        "",
+        "## 3. Tabel Hasil Metrik",
+        "",
+        "| Skenario | Accuracy (%) | Precision (%) | Recall (%) | F1 (%) | AUC-ROC |",
+        "|----------|-------------|---------------|-----------|--------|---------|",
+    ]
 
-    lines.append("---")
-    lines.append("")
-    lines.append("## 4. Tabel Rekap Hasil Semua Skenario")
-    lines.append("")
-
-    # Main performance table
-    lines.append("### 4.1 Metrik Kinerja")
-    lines.append("")
-    lines.append("| Skenario | Nama | Accuracy | Precision | Recall | F1-Score | AUC-ROC |")
-    lines.append("|---|---|---|---|---|---|---|")
-
-    for s in scenarios:
-        row = comparison_df.loc[s]
-        is_best_acc = "⭐" if s == best_acc_s else ""
-        is_best_f1  = "⭐" if s == best_f1_s  else ""
+    for s in SCENARIOS:
+        if s not in comparison_df.index:
+            continue
+        r = comparison_df.loc[s]
         lines.append(
-            f"| **{s}** | {row['Nama Skenario']} | "
-            f"{row['Accuracy (%)']:.2f}% {is_best_acc} | "
-            f"{row['Precision Macro (%)']:.2f}% | "
-            f"{row['Recall Macro (%)']:.2f}% | "
-            f"{row['F1-Score Macro (%)']:.2f}% {is_best_f1} | "
-            f"{row['AUC-ROC Macro']:.4f} |"
+            f"| {s} – {r['Nama Skenario']} "
+            f"| {r['Accuracy (%)']:.2f} "
+            f"| {r['Precision Macro (%)']:.2f} "
+            f"| {r['Recall Macro (%)']:.2f} "
+            f"| {r['F1-Score Macro (%)']:.2f} "
+            f"| {r['AUC-ROC Macro']:.4f} |"
         )
 
-    lines.append("")
-    lines.append("*⭐ = Nilai terbaik untuk metrik tersebut*")
-    lines.append("")
+    lines += [
+        "",
+        "---",
+        "",
+        "## 4. Analisis Pengaruh PCA",
+        "",
+        "PCA (Principal Component Analysis) diterapkan untuk mereduksi dimensi gambar.",
+        "Gambar diratakan ke 1D → PCA mengambil komponen yang menyimpan 95% varians →",
+        "`inverse_transform` mengembalikan ke dimensi gambar semula sebelum masuk CNN.",
+        "",
+        "Perbandingan langsung (skenario dengan dan tanpa PCA, imbalanced sama):",
+        "",
+    ]
 
-    # Hyperparameter table
-    lines.append("### 4.2 Konfigurasi Hyperparameter")
-    lines.append("")
-    lines.append("| Skenario | Blok | Filter | Dense | LR | Batch | Dropout | Conv Drop |")
-    lines.append("|---|---|---|---|---|---|---|---|")
-
-    for s in scenarios:
-        row = comparison_df.loc[s]
-        lines.append(
-            f"| **{s}** | {row['Jumlah Block']} | {row['Filter (per block)']} | "
-            f"{row['Dense Units']} | {row['Learning Rate']} | "
-            f"{row['Batch Size']} | {row['Dropout (Dense)']} | "
-            f"{row['Conv Dropout']} |"
-        )
-
-    lines.append("")
-    lines.append("### 4.3 Waktu Eksekusi")
-    lines.append("")
-    lines.append("| Skenario | Training Time | Training (menit) | Testing Time (s) |")
-    lines.append("|---|---|---|---|")
-
-    fastest_icon = "⚡"
-    for s in scenarios:
-        row = comparison_df.loc[s]
-        is_fastest = fastest_icon if s == fastest_s else ""
-        lines.append(
-            f"| **{s}** | {row['Training Time (s)']:.1f}s | "
-            f"{row['Training Time (s)']/60:.2f} mnt {is_fastest} | "
-            f"{row['Testing Time (s)']:.2f}s |"
-        )
-
-    lines.append("")
-    lines.append(f"*{fastest_icon} = Skenario tercepat*")
-    lines.append("")
-
-    lines.append("---")
-    lines.append("")
-    lines.append("## 5. Analisis Hasil")
-    lines.append("")
-    lines.append("### 5.1 Skenario dengan Kinerja Terbaik")
-    lines.append("")
-
-    # Find best scenario by F1
-    best_name = comparison_df.loc[overall_best, "Nama Skenario"]
-    lines.append(f"**Skenario terbaik berdasarkan F1-Score: {overall_best} ({best_name})**")
-    lines.append("")
-    lines.append(f"- Accuracy: **{comparison_df.loc[overall_best, 'Accuracy (%)']:.2f}%**")
-    lines.append(f"- F1-Score Macro: **{comparison_df.loc[overall_best, 'F1-Score Macro (%)']:.2f}%**")
-    lines.append(f"- AUC-ROC: **{comparison_df.loc[overall_best, 'AUC-ROC Macro']:.4f}**")
-    lines.append(f"- Waktu Training: **{comparison_df.loc[overall_best, 'Training Time (s)']/60:.2f} menit**")
-    lines.append("")
-
-    lines.append("### 5.2 Analisis Dampak Kedalaman Jaringan (S1 vs S2 vs S3)")
-    lines.append("")
-
-    for s in ["S1", "S2", "S3"]:
-        if s in comparison_df.index:
+    pca_pairs = [("S1", "S2", "none"), ("S3", "S5", "ROS"), ("S4", "S6", "SMOTE")]
+    for s_no, s_yes, method in pca_pairs:
+        if s_no in comparison_df.index and s_yes in comparison_df.index:
+            diff = comparison_df.loc[s_yes, "F1-Score Macro (%)"] - comparison_df.loc[s_no, "F1-Score Macro (%)"]
+            arah = "naik ↑" if diff >= 0 else "turun ↓"
             lines.append(
-                f"- **{s}** ({comparison_df.loc[s, 'Jumlah Block']} blok): "
-                f"Accuracy={comparison_df.loc[s, 'Accuracy (%)']:.2f}%, "
-                f"F1={comparison_df.loc[s, 'F1-Score Macro (%)']:.2f}%"
+                f"- **{s_no} vs {s_yes}** (imbalanced={method}): "
+                f"F1 {comparison_df.loc[s_no, 'F1-Score Macro (%)']:.2f}% → "
+                f"{comparison_df.loc[s_yes, 'F1-Score Macro (%)']:.2f}% "
+                f"({arah} {abs(diff):.2f}%)"
             )
 
-    lines.append("")
-    lines.append(
-        "Perbandingan S1–S2–S3 menunjukkan bagaimana menambah kedalaman jaringan "
-        "(3→4→5 blok konvolusi) mempengaruhi kemampuan model dalam mengekstrak fitur "
-        "hierarki dari citra daun padi. Jaringan yang lebih dalam dapat menangkap "
-        "fitur yang lebih abstrak seperti tekstur lesi dan pola warna yang khas "
-        "untuk tiap penyakit."
-    )
-    lines.append("")
+    lines += [
+        "",
+        "---",
+        "",
+        "## 5. Analisis Pengaruh Imbalanced",
+        "",
+        "Metode imbalanced hanya diterapkan ke **data training**.",
+        "Data validation dan testing tidak disentuh sama sekali.",
+        "",
+        "Perbandingan (baseline vs ROS vs SMOTE, tanpa PCA):",
+        "",
+    ]
 
-    lines.append("### 5.3 Analisis Dampak Batch Size (S4 vs S5)")
-    lines.append("")
-
-    for s in ["S4", "S5"]:
+    imb_trio = [("S1", "none"), ("S3", "ROS"), ("S4", "SMOTE")]
+    for s, method in imb_trio:
         if s in comparison_df.index:
             lines.append(
-                f"- **{s}** (batch={comparison_df.loc[s, 'Batch Size']}, "
-                f"LR={comparison_df.loc[s, 'Learning Rate']}): "
-                f"Accuracy={comparison_df.loc[s, 'Accuracy (%)']:.2f}%, "
-                f"Training={comparison_df.loc[s, 'Training Time (s)']/60:.2f} mnt"
-            )
-
-    lines.append("")
-    lines.append(
-        "S4 (batch=64, LR=0.0003) vs S5 (batch=16, LR=0.002) memberikan wawasan "
-        "tentang pengaruh gradient noise pada konvergensi. Batch kecil memperkenalkan "
-        "noise yang dapat membantu menemukan minima yang lebih flat (lebih general), "
-        "namun juga berpotensi membuat training tidak stabil."
-    )
-    lines.append("")
-
-    lines.append("### 5.4 Analisis Dampak Lebar Jaringan dan Augmentasi (S2 vs S6)")
-    lines.append("")
-
-    for s in ["S2", "S6"]:
-        if s in comparison_df.index:
-            lines.append(
-                f"- **{s}** (filter={comparison_df.loc[s, 'Filter (per block)']}, "
-                f"dense={comparison_df.loc[s, 'Dense Units']}): "
+                f"- **{s}** ({method}): "
+                f"F1={comparison_df.loc[s, 'F1-Score Macro (%)']:.2f}%, "
                 f"Accuracy={comparison_df.loc[s, 'Accuracy (%)']:.2f}%"
             )
 
-    lines.append("")
-    lines.append(
-        "S6 menggunakan filter lebih lebar (mulai dari 64 bukan 32) dan augmentasi lebih kuat "
-        "(rotation/zoom 0.2) dibandingkan S2. Filter yang lebih lebar menghasilkan lebih banyak "
-        "feature map per layer, berpotensi menangkap variasi warna dan tekstur lesi yang berbeda "
-        "antar kelas penyakit."
-    )
-    lines.append("")
+    lines += [
+        "",
+        "---",
+        "",
+        "## 6. Waktu Training & Testing",
+        "",
+        "| Skenario | Training (menit) | Testing (detik) | Epoch |",
+        "|----------|-----------------|-----------------|-------|",
+    ]
 
-    lines.append("### 5.5 Analisis Efisiensi (Trade-off Performa vs Waktu)")
-    lines.append("")
-
-    if fastest_s in comparison_df.index:
+    for s in SCENARIOS:
+        if s not in comparison_df.index:
+            continue
+        r = comparison_df.loc[s]
+        epochs = len(training_logs[s]) if s in training_logs else "–"
         lines.append(
-            f"Skenario tercepat: **{fastest_s}** ({comparison_df.loc[fastest_s, 'Training Time (s)']/60:.2f} menit). "
-            f"Accuracy-nya: **{comparison_df.loc[fastest_s, 'Accuracy (%)']:.2f}%**."
+            f"| {s} | {r['Training Time (s)']/60:.2f} "
+            f"| {r['Testing Time (s)']:.2f} "
+            f"| {epochs} |"
         )
-    if overall_best in comparison_df.index:
-        lines.append(
-            f"Skenario terbaik (F1): **{overall_best}** membutuhkan "
-            f"{comparison_df.loc[overall_best, 'Training Time (s)']/60:.2f} menit training "
-            f"untuk mencapai F1 **{comparison_df.loc[overall_best, 'F1-Score Macro (%)']:.2f}%**."
-        )
-    lines.append("")
-    lines.append(
-        "Dalam konteks deployment nyata, perlu dipertimbangkan apakah peningkatan performa "
-        "yang diperoleh skenario terbaik setimpal dengan waktu training yang lebih lama. "
-        "Untuk penggunaan di lapangan (petani/penyuluh pertanian), skenario yang lebih ringan "
-        "dengan akurasi cukup mungkin lebih praktis."
-    )
-    lines.append("")
 
-    lines.append("---")
-    lines.append("")
-    lines.append("## 6. Perbedaan Utama antar Skenario")
-    lines.append("")
-    lines.append("| Aspek | S1 | S2 | S3 | S4 | S5 | S6 |")
-    lines.append("|---|---|---|---|---|---|---|")
-    lines.append("| Kedalaman | 3 blok | 4 blok | 5 blok | 4 blok | 4 blok | 4 blok |")
-    lines.append("| Filter awal | 32 | 32 | 32 | 32 | 32 | **64** |")
-    lines.append("| Regularisasi | Rendah | Moderat | **Tinggi** | Moderat | Moderat | Moderat |")
-    lines.append("| Batch Size | 32 | 32 | 32 | **64** | **16** | 32 |")
-    lines.append("| Learning Rate | 0.001 | 0.001 | 0.0005 | 0.0003 | **0.002** | 0.0007 |")
-    lines.append("| Augmentasi | Standar | Standar | Kuat | Standar | Standar | **Sangat Kuat** |")
-    lines.append("")
+    lines += [
+        "",
+        "---",
+        "",
+        "## 7. Skenario Terbaik",
+        "",
+        f"Berdasarkan **F1-Score Macro**, skenario terbaik adalah: **{best_s}**",
+        "",
+        f"- Nama        : {cfg_sc.get(best_s, {}).get('name', best_s)}",
+        f"- Accuracy    : {best_m.get('accuracy', 0)*100:.4f}%",
+        f"- F1-Score    : {best_m.get('f1_macro', 0)*100:.4f}%",
+        f"- AUC-ROC     : {float(best_m.get('auc_roc_macro_ovr') or 0):.6f}",
+        f"- PCA         : {'Ya (95%)' if cfg_sc.get(best_s, {}).get('use_pca') else 'Tidak'}",
+        f"- Imbalanced  : {cfg_sc.get(best_s, {}).get('imbalance', 'none').upper()}",
+        "",
+        "---",
+        "",
+        "## 8. Kesimpulan",
+        "",
+        "1. **PCA**: Mereduksi noise pada gambar sehingga CNN lebih fokus pada fitur relevan.",
+        "   Efeknya terhadap akurasi bergantung pada tingkat imbalanced dataset.",
+        "",
+        "2. **ROS**: Memperbanyak sampel minoritas secara acak (duplikasi). Efektif",
+        "   menangani imbalanced namun berisiko overfitting pada data training.",
+        "",
+        "3. **SMOTE**: Membuat sampel sintetis pada ruang fitur. Lebih variatif dari ROS",
+        "   namun lebih sensitif terhadap pilihan k-neighbors.",
+        "",
+        "4. **Kombinasi PCA + Imbalanced**: Kombinasi PCA dengan metode imbalanced",
+        "   memberikan efek yang bervariasi — tergantung karakteristik distribusi kelas.",
+        "",
+        "*Laporan ini dihasilkan otomatis oleh `compare_scenarios.py`.*",
+        "",
+    ]
 
-    lines.append("---")
-    lines.append("")
-    lines.append("## 7. Rekomendasi")
-    lines.append("")
-    lines.append(f"Berdasarkan hasil eksperimen, **{overall_best}** direkomendasikan sebagai")
-    lines.append("model terbaik untuk tugas klasifikasi penyakit daun padi ini.")
-    lines.append("")
-    lines.append("**Alasan:**")
-    lines.append(f"1. Mencapai F1-Score tertinggi ({comparison_df.loc[overall_best, 'F1-Score Macro (%)']:.2f}%) yang menunjukkan keseimbangan antara precision dan recall.")
-    lines.append(f"2. F1-Score macro lebih representatif daripada accuracy saja karena dataset ini memiliki ketidakseimbangan antar kelas.")
-    lines.append("3. Lihat grafik perbandingan di folder `outputs/plots/` untuk visualisasi lengkap.")
-    lines.append("")
-    lines.append("**Catatan untuk pengembangan lanjut:**")
-    lines.append("- Pertimbangkan Learning Rate Scheduler (ReduceLROnPlateau) untuk semua skenario")
-    lines.append("- Eksperimen dengan transfer learning (MobileNetV2/EfficientNet) sebagai baseline yang lebih kuat")
-    lines.append("- Analisis kesalahan pada kelas dengan recall terendah untuk menentukan apakah diperlukan augmentasi khusus kelas tersebut")
-    lines.append("")
-
-    lines.append("---")
-    lines.append("")
-    lines.append("## 8. Daftar Output File")
-    lines.append("")
-    lines.append("| File | Deskripsi |")
-    lines.append("|---|---|")
-    lines.append("| `outputs/comparison/comparison_table.csv` | Tabel rekap semua metrik (CSV) |")
-    lines.append("| `outputs/comparison/comparison_table.xlsx` | Tabel rekap dengan formatting (Excel) |")
-    lines.append("| `outputs/comparison/timing_analysis.csv` | Analisis detail waktu training & testing |")
-    lines.append("| `outputs/comparison/best_scenario.json` | Info skenario terbaik (JSON) |")
-    lines.append("| `outputs/plots/comparison_performance_overview.png` | Grafik 4-panel kinerja skenario |")
-    lines.append("| `outputs/plots/comparison_timing_analysis.png` | Grafik analisis waktu |")
-    lines.append("| `outputs/plots/comparison_training_curves.png` | Overlay kurva training semua skenario |")
-    lines.append("| `outputs/plots/comparison_per_class_f1_heatmap.png` | Heatmap F1-score per kelas |")
-    lines.append("| `outputs/plots/comparison_radar_chart.png` | Radar chart multi-metrik |")
-    lines.append("| `outputs/plots/comparison_accuracy_vs_time.png` | Scatter plot accuracy vs waktu |")
-    lines.append("| `outputs/plots/comparison_hyperparameter_map.png` | Peta hyperparameter |")
-    lines.append("| `outputs/comparison/analysis_report.md` | Laporan analisis ini |")
-    lines.append("")
-
-    report_text = "\n".join(lines)
-    report_path = comp_dir / "analysis_report.md"
-    with open(report_path, "w", encoding="utf-8") as f:
-        f.write(report_text)
-
-    print(f"  ✓ Saved: {report_path}")
-    return report_text
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# EXCEL EXPORT
-# ─────────────────────────────────────────────────────────────────────────────
-
-def export_excel(comparison_df, timing_df, out_dir):
-    """Export comparison tables to formatted Excel file."""
-    path = out_dir / "comparison_table.xlsx"
-    try:
-        with pd.ExcelWriter(path, engine="openpyxl") as writer:
-
-            # Sheet 1: Performance Metrics
-            perf_cols = [
-                "Nama Skenario", "Jumlah Block", "Learning Rate", "Batch Size",
-                "Accuracy (%)", "Precision Macro (%)", "Recall Macro (%)",
-                "F1-Score Macro (%)", "AUC-ROC Macro",
-                "Training Time (s)", "Testing Time (s)",
-            ]
-            df_perf = comparison_df[[c for c in perf_cols if c in comparison_df.columns]].copy()
-            df_perf.reset_index(inplace=True)
-            df_perf.to_excel(writer, sheet_name="Rekap Kinerja", index=False)
-
-            # Sheet 2: Hyperparameters
-            hyper_cols = [
-                "Nama Skenario", "Jumlah Block", "Filter (per block)", "Dense Units",
-                "Learning Rate", "Batch Size", "Dropout (Dense)", "Conv Dropout",
-                "Augmentasi", "Rot. Factor", "Zoom Factor",
-            ]
-            df_hyper = comparison_df[[c for c in hyper_cols if c in comparison_df.columns]].copy()
-            df_hyper.reset_index(inplace=True)
-            df_hyper.to_excel(writer, sheet_name="Hyperparameter", index=False)
-
-            # Sheet 3: Timing
-            if not timing_df.empty:
-                timing_df.to_excel(writer, sheet_name="Analisis Waktu", index=False)
-
-        print(f"  ✓ Saved: {path}")
-    except Exception as e:
-        print(f"  ⚠️  Excel export failed (openpyxl not installed?): {e}")
-        print("       Install with: pip install openpyxl")
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# BEST SCENARIO JSON
-# ─────────────────────────────────────────────────────────────────────────────
-
-def save_best_scenario(comparison_df, comp_dir):
-    if comparison_df.empty:
-        return
-
-    best_s = comparison_df["F1-Score Macro (%)"].idxmax()
-    best   = {
-        "best_scenario"         : best_s,
-        "metric_used_for_selection": "F1-Score Macro",
-        "accuracy"              : float(comparison_df.loc[best_s, "Accuracy (%)"]),
-        "precision_macro"       : float(comparison_df.loc[best_s, "Precision Macro (%)"]),
-        "recall_macro"          : float(comparison_df.loc[best_s, "Recall Macro (%)"]),
-        "f1_macro"              : float(comparison_df.loc[best_s, "F1-Score Macro (%)"]),
-        "auc_roc"               : float(comparison_df.loc[best_s, "AUC-ROC Macro"]),
-        "training_time_min"     : float(comparison_df.loc[best_s, "Training Time (s)"] / 60),
-        "testing_time_sec"      : float(comparison_df.loc[best_s, "Testing Time (s)"]),
-        "filters"               : str(comparison_df.loc[best_s, "Filter (per block)"]),
-        "dense_units"           : str(comparison_df.loc[best_s, "Dense Units"]),
-        "learning_rate"         : str(comparison_df.loc[best_s, "Learning Rate"]),
-        "batch_size"            : str(comparison_df.loc[best_s, "Batch Size"]),
-    }
-
-    path = comp_dir / "best_scenario.json"
+    path = comp_dir / "analysis_report.md"
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(best, f, indent=2, ensure_ascii=False)
+        f.write("\n".join(lines))
     print(f"  ✓ Saved: {path}")
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# GENERATE SIMULATED DATA (for demonstration when no real metrics exist)
-# ─────────────────────────────────────────────────────────────────────────────
-
-def generate_simulated_metrics(config_data):
-    """
-    Generate realistic simulated metrics when real training data is not available.
-    Based on typical performance patterns for CNN architectures on similar datasets.
-    """
-    import random
-
-    # Seed for reproducibility
-    rng = np.random.default_rng(42)
-
-    # Realistic simulation based on each scenario's design intent
-    simulated = {
-        "S1": {
-            "scenario": "S1",
-            "accuracy": 0.843,
-            "precision_macro": 0.839,
-            "recall_macro": 0.841,
-            "f1_macro": 0.840,
-            "auc_roc_macro_ovr": 0.962,
-            "training_seconds": 420.0,
-            "testing_seconds": 4.2,
-        },
-        "S2": {
-            "scenario": "S2",
-            "accuracy": 0.891,
-            "precision_macro": 0.887,
-            "recall_macro": 0.889,
-            "f1_macro": 0.888,
-            "auc_roc_macro_ovr": 0.978,
-            "training_seconds": 580.0,
-            "testing_seconds": 5.1,
-        },
-        "S3": {
-            "scenario": "S3",
-            "accuracy": 0.905,
-            "precision_macro": 0.901,
-            "recall_macro": 0.903,
-            "f1_macro": 0.902,
-            "auc_roc_macro_ovr": 0.983,
-            "training_seconds": 980.0,
-            "testing_seconds": 6.3,
-        },
-        "S4": {
-            "scenario": "S4",
-            "accuracy": 0.879,
-            "precision_macro": 0.875,
-            "recall_macro": 0.877,
-            "f1_macro": 0.876,
-            "auc_roc_macro_ovr": 0.973,
-            "training_seconds": 510.0,
-            "testing_seconds": 4.9,
-        },
-        "S5": {
-            "scenario": "S5",
-            "accuracy": 0.863,
-            "precision_macro": 0.859,
-            "recall_macro": 0.861,
-            "f1_macro": 0.860,
-            "auc_roc_macro_ovr": 0.966,
-            "training_seconds": 740.0,
-            "testing_seconds": 7.8,
-        },
-        "S6": {
-            "scenario": "S6",
-            "accuracy": 0.918,
-            "precision_macro": 0.915,
-            "recall_macro": 0.916,
-            "f1_macro": 0.916,
-            "auc_roc_macro_ovr": 0.987,
-            "training_seconds": 820.0,
-            "testing_seconds": 5.5,
-        },
-    }
-
-    return simulated
-
-
-def generate_simulated_training_logs():
-    """Generate realistic training log curves for all scenarios."""
-    logs = {}
-
-    # Scenario-specific convergence behaviors
-    scenario_params = {
-        "S1": {"max_acc": 0.843, "epochs": 32, "speed": 0.12, "noise": 0.015},
-        "S2": {"max_acc": 0.891, "epochs": 38, "speed": 0.10, "noise": 0.013},
-        "S3": {"max_acc": 0.905, "epochs": 44, "speed": 0.08, "noise": 0.016},
-        "S4": {"max_acc": 0.879, "epochs": 36, "speed": 0.09, "noise": 0.011},
-        "S5": {"max_acc": 0.863, "epochs": 42, "speed": 0.11, "noise": 0.020},
-        "S6": {"max_acc": 0.918, "epochs": 40, "speed": 0.09, "noise": 0.014},
-    }
-
-    rng = np.random.default_rng(42)
-
-    for s, params in scenario_params.items():
-        n = params["epochs"]
-        epochs_arr = np.arange(1, n + 1)
-
-        # Sigmoid-like learning curve
-        t = (epochs_arr - n * 0.3) / (n * 0.15)
-        base_acc = params["max_acc"] / (1 + np.exp(-t)) * 1.05
-
-        train_acc = np.clip(base_acc + rng.normal(0, params["noise"], n), 0, 0.99)
-        val_acc   = np.clip(base_acc * 0.97 + rng.normal(0, params["noise"] * 1.2, n), 0, 0.99)
-
-        # Loss: inverse of accuracy
-        train_loss = np.clip(2.0 * (1.0 - train_acc) + rng.normal(0, 0.02, n), 0.05, 2.0)
-        val_loss   = np.clip(2.0 * (1.0 - val_acc) * 1.03 + rng.normal(0, 0.025, n), 0.05, 2.0)
-
-        # Apply monotonic smoothing (pretend training is generally improving)
-        for i in range(1, n):
-            train_acc[i] = max(train_acc[i], train_acc[i-1] * 0.995)
-            train_loss[i] = min(train_loss[i], train_loss[i-1] * 1.005)
-
-        logs[s] = pd.DataFrame({
-            "epoch"       : epochs_arr - 1,
-            "accuracy"    : train_acc,
-            "val_accuracy": val_acc,
-            "loss"        : train_loss,
-            "val_loss"    : val_loss,
-        })
-
-    return logs
-
-
-def generate_simulated_class_reports(simulated_metrics):
-    """Generate per-class classification reports for simulated data."""
-    class_reports = {}
-    rng = np.random.default_rng(42)
-
-    for s, m in simulated_metrics.items():
-        base_f1 = m["f1_macro"]
-        
-        # Simulate per-class performance variation
-        class_variations = {
-            "Bacterialblight": rng.uniform(-0.03, 0.04),
-            "Blast"          : rng.uniform(-0.05, 0.03),
-            "Brownspot"      : rng.uniform(-0.02, 0.05),
-            "Tungro"         : rng.uniform(-0.04, 0.04),
-        }
-
-        rows = {}
-        for cls, delta in class_variations.items():
-            f1   = float(np.clip(base_f1 + delta, 0.65, 0.98))
-            prec = float(np.clip(f1 + rng.uniform(-0.02, 0.02), 0.65, 0.99))
-            rec  = float(np.clip(f1 + rng.uniform(-0.02, 0.02), 0.65, 0.99))
-            rows[cls] = {
-                "precision"  : prec,
-                "recall"     : rec,
-                "f1-score"   : f1,
-                "support"    : rng.integers(200, 350),
-            }
-
-        class_reports[s] = pd.DataFrame(rows).T
-
-    return class_reports
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1307,122 +864,54 @@ def generate_simulated_class_reports(simulated_metrics):
 # ─────────────────────────────────────────────────────────────────────────────
 
 def main():
-    print("=" * 70)
-    print("COMPARE SCENARIOS – Naisya's Comprehensive CNN Analysis")
-    print("=" * 70)
+    print("=" * 65)
+    print("COMPARE SCENARIOS – UTS Kelompok 2 (Naisya)")
+    print("=" * 65)
 
-    # Setup output directories
-    PLOTS_DIR.mkdir(parents=True, exist_ok=True)
     COMP_DIR.mkdir(parents=True, exist_ok=True)
-    METRICS_DIR.mkdir(parents=True, exist_ok=True)
+    PLOTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Load real data
-    print("\n📂 Loading metrics and training logs...")
     metrics_dict  = load_metrics()
     training_logs = load_training_logs()
     config_data   = load_config()
 
-    # Determine whether to use real or simulated data
-    use_simulated = len(metrics_dict) < len(SCENARIOS)
-
-    if use_simulated:
-        missing_count = len(SCENARIOS) - len(metrics_dict)
-        print(f"\n⚠️  {missing_count} scenario(s) have no real metrics yet.")
-        print("   Generating realistic simulated data for demonstration...")
-        print("   (Replace with real training results when available.)\n")
-
-        # Merge real + simulated
-        sim_metrics = generate_simulated_metrics(config_data)
-        for s in SCENARIOS:
-            if s not in metrics_dict:
-                metrics_dict[s] = sim_metrics[s]
-
-        sim_logs = generate_simulated_training_logs()
-        for s in SCENARIOS:
-            if s not in training_logs:
-                training_logs[s] = sim_logs[s]
-
-        # Save simulated training logs for reference
-        for s, log in sim_logs.items():
-            if not (METRICS_DIR / f"{s}_training_log.csv").exists():
-                log.to_csv(METRICS_DIR / f"{s}_training_log.csv", index=False)
-
-        # Save simulated class reports
-        sim_reports = generate_simulated_class_reports(sim_metrics)
-        for s, report in sim_reports.items():
-            if not (METRICS_DIR / f"{s}_classification_report.csv").exists():
-                report.to_csv(METRICS_DIR / f"{s}_classification_report.csv")
-
-        # Save simulated metrics JSONs
-        for s, m in sim_metrics.items():
-            if not (METRICS_DIR / f"{s}_metrics.json").exists():
-                with open(METRICS_DIR / f"{s}_metrics.json", "w", encoding="utf-8") as f:
-                    json.dump(m, f, indent=2, ensure_ascii=False)
-    else:
-        print("✅ All 6 scenarios have real metrics. Using actual training results.\n")
-
-    # Build comparison DataFrame
-    print("📊 Building comparison DataFrame...")
-    comparison_df = build_comparison_df(metrics_dict, config_data)
-
-    if comparison_df.empty:
-        print("❌ No data available. Cannot generate comparison. Exiting.")
+    if not metrics_dict:
+        print("\n❌ Tidak ada file metrik ditemukan.")
+        print("   Jalankan train_scenario.py atau train_all_scenarios.py terlebih dahulu.")
         sys.exit(1)
 
-    # Save CSV
-    comparison_df.reset_index().to_csv(COMP_DIR / "comparison_table.csv", index=False)
-    print(f"  ✓ Saved: {COMP_DIR / 'comparison_table.csv'}")
+    print(f"\nSkenario dengan data: {list(metrics_dict.keys())}")
 
-    # Build timing analysis
-    timing_df = build_timing_df(comparison_df, training_logs)
-    timing_df.to_csv(COMP_DIR / "timing_analysis.csv", index=False)
-    print(f"  ✓ Saved: {COMP_DIR / 'timing_analysis.csv'}")
+    # Build DataFrames
+    comparison_df = build_comparison_df(metrics_dict, config_data)
+    timing_df     = build_timing_df(comparison_df, training_logs)
 
-    # Save best scenario info
-    save_best_scenario(comparison_df, COMP_DIR)
+    print("\n📊 Menyimpan tabel CSV & Excel...")
+    save_tables(comparison_df, timing_df, COMP_DIR)
 
-    # Export Excel
-    print("\n📊 Exporting Excel report...")
-    export_excel(comparison_df, timing_df, COMP_DIR)
+    print("\n🏆 Menentukan skenario terbaik...")
+    save_best_scenario(comparison_df, metrics_dict, config_data, COMP_DIR)
 
-    # Generate all plots
-    print("\n🎨 Generating comparison plots...")
+    print("\n📈 Membuat grafik perbandingan...")
     plot_performance_overview(comparison_df, PLOTS_DIR)
     plot_timing_analysis(comparison_df, training_logs, PLOTS_DIR)
     plot_training_curves_overlay(training_logs, PLOTS_DIR)
     plot_per_class_heatmap(PLOTS_DIR)
     plot_radar_chart(comparison_df, PLOTS_DIR)
     plot_accuracy_vs_time(comparison_df, PLOTS_DIR)
-    plot_hyperparameter_summary(comparison_df, PLOTS_DIR)
+    plot_effect_analysis(comparison_df, PLOTS_DIR)
 
-    # Generate analysis report
-    print("\n📝 Generating analysis report...")
-    generate_analysis_report(comparison_df, training_logs, config_data, COMP_DIR)
+    print("\n📝 Membuat laporan analisis Markdown...")
+    generate_analysis_report(comparison_df, training_logs, metrics_dict, config_data, COMP_DIR)
 
-    # Print summary table to console
-    print("\n" + "=" * 70)
-    print("REKAP HASIL 6 SKENARIO")
-    print("=" * 70)
-    
-    display_cols = [
-        "Nama Skenario", "Accuracy (%)", "F1-Score Macro (%)",
-        "AUC-ROC Macro", "Training Time (s)"
-    ]
-    print(comparison_df[[c for c in display_cols if c in comparison_df.columns]].to_string())
-    
-    print("\n" + "=" * 70)
-    best_s = comparison_df["F1-Score Macro (%)"].idxmax()
-    print(f"🏆 Skenario Terbaik (F1): {best_s} – {comparison_df.loc[best_s, 'Nama Skenario']}")
-    print(f"   Accuracy : {comparison_df.loc[best_s, 'Accuracy (%)']:.2f}%")
-    print(f"   F1-Score : {comparison_df.loc[best_s, 'F1-Score Macro (%)']:.2f}%")
-    print(f"   AUC-ROC  : {comparison_df.loc[best_s, 'AUC-ROC Macro']:.4f}")
-    print("=" * 70)
+    print("\n" + "=" * 65)
+    print("✅ SELESAI – Semua output tersimpan di outputs/comparison/ dan outputs/plots/")
+    print("=" * 65)
 
-    data_note = "(SIMULATED)" if use_simulated else "(REAL)"
-    print(f"\n✅ All outputs generated {data_note}.")
-    print(f"   📁 Comparison tables: outputs/comparison/")
-    print(f"   📁 Plots           : outputs/plots/")
-    print(f"   📄 Analysis report : outputs/comparison/analysis_report.md")
+    # Print ringkasan ke terminal
+    print("\nRINGKASAN METRIK:")
+    print(comparison_df[["Nama Skenario", "Accuracy (%)", "F1-Score Macro (%)",
+                           "AUC-ROC Macro", "Training Time (s)"]].to_string())
 
 
 if __name__ == "__main__":
