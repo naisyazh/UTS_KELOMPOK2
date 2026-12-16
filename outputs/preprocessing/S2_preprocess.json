@@ -1,0 +1,17 @@
+{
+  "scenario": "S2",
+  "nama_skenario": "PCA",
+  "class_names": [
+    "Bacterialblight",
+    "Blast",
+    "Brownspot",
+    "Tungro"
+  ],
+  "image_size": 128,
+  "minmax_scaler": "scaler.joblib",
+  "use_pca": true,
+  "pca_file": "S2_pca.joblib",
+  "imbalance": "none",
+  "pca_components": 602,
+  "pca_explained_variance": 0.950028657913208
+}

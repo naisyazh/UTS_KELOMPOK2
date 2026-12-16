@@ -1,0 +1,16 @@
+{
+  "total_scenarios": 2,
+  "successful": 2,
+  "failed": 0,
+  "total_duration_minutes": 118.4,
+  "scenarios": {
+    "S1": {
+      "status": "SUCCESS",
+      "duration_minutes": 60.64
+    },
+    "S2": {
+      "status": "SUCCESS",
+      "duration_minutes": 57.76
+    }
+  }
+}

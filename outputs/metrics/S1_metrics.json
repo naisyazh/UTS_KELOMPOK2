@@ -1,16 +1,26 @@
 {
   "scenario": "S1",
-  "accuracy": 0.9947862356621481,
-  "precision_macro": 0.9943691037735849,
-  "recall_macro": 0.9943691037735849,
-  "f1_macro": 0.9943691037735849,
-  "testing_seconds": 1.6564937079997435,
-  "auc_roc_macro_ovr": 0.9999233695527867,
-  "training_seconds": 1342.5254292500001,
-  "class_weights": {
-    "0": 0.9042730299667037,
-    "1": 1.2477029096477794,
-    "2": 0.9984681372549019,
-    "3": 0.9164791901012374
+  "accuracy": 1.0,
+  "precision_macro": 1.0,
+  "recall_macro": 1.0,
+  "f1_macro": 1.0,
+  "testing_seconds": 4.959254165999937,
+  "auc_roc_macro_ovr": 1.0,
+  "training_seconds": 3580.12424475,
+  "preprocessing_seconds": 5.211941000000003,
+  "use_pca": false,
+  "imbalance": "none",
+  "class_weights": null,
+  "train_class_counts_before": {
+    "Bacterialblight": 901,
+    "Blast": 653,
+    "Brownspot": 816,
+    "Tungro": 889
+  },
+  "train_class_counts_after": {
+    "Bacterialblight": 901,
+    "Blast": 653,
+    "Brownspot": 816,
+    "Tungro": 889
   }
 }

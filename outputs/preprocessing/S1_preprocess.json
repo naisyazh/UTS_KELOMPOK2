@@ -1,5 +1,6 @@
 {
   "scenario": "S1",
+  "nama_skenario": "Baseline",
   "class_names": [
     "Bacterialblight",
     "Blast",

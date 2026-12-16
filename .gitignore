@@ -13,3 +13,4 @@ logs/
 # File simulasi sementara akan ditimpa hasil nyata
 # Semua metrics JSON, plots, comparison tetap di-track
 
+outputs/preprocessing/*.joblib
