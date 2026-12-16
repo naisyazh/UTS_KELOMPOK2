@@ -1,0 +1,15 @@
+{
+  "scenario": "S3",
+  "nama_skenario": "Imbalanced 1 (ROS)",
+  "class_names": [
+    "Bacterialblight",
+    "Blast",
+    "Brownspot",
+    "Tungro"
+  ],
+  "image_size": 128,
+  "minmax_scaler": "scaler.joblib",
+  "use_pca": false,
+  "pca_file": null,
+  "imbalance": "ros"
+}
