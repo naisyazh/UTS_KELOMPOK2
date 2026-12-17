@@ -45,8 +45,8 @@ mengukur pengaruh **PCA** dan **metode penanganan imbalanced** terhadap performa
 | S2 – PCA | 98.96 | 98.82 | 99.00 | 98.90 | 0.9994 |
 | S3 – Imbalanced 1 (ROS) | 100.00 | 100.00 | 100.00 | 100.00 | 1.0000 |
 | S4 – Imbalanced 2 (SMOTE) | 100.00 | 100.00 | 100.00 | 100.00 | 1.0000 |
-| S5 – PCA + Imbalanced 1 (PCA + ROS) | 98.75 | 98.89 | 98.44 | 98.63 | 0.9999 |
-| S6 – PCA + Imbalanced 2 (PCA + SMOTE) | 99.37 | 99.40 | 99.22 | 99.30 | 0.9999 |
+| S5 – PCA + Imbalanced 1 (PCA + ROS) | 99.79 | 99.81 | 99.79 | 99.80 | 0.9999 |
+| S6 – PCA + Imbalanced 2 (PCA + SMOTE) | 99.17 | 99.21 | 99.05 | 99.12 | 0.9999 |
 
 ---
 
@@ -59,8 +59,8 @@ Gambar diratakan ke 1D → PCA mengambil komponen yang menyimpan 95% varians →
 Perbandingan langsung (skenario dengan dan tanpa PCA, imbalanced sama):
 
 - **S1 vs S2** (imbalanced=none): F1 100.00% → 98.90% (turun ↓ 1.10%)
-- **S3 vs S5** (imbalanced=ROS): F1 100.00% → 98.63% (turun ↓ 1.37%)
-- **S4 vs S6** (imbalanced=SMOTE): F1 100.00% → 99.30% (turun ↓ 0.70%)
+- **S3 vs S5** (imbalanced=ROS): F1 100.00% → 99.80% (turun ↓ 0.20%)
+- **S4 vs S6** (imbalanced=SMOTE): F1 100.00% → 99.12% (turun ↓ 0.88%)
 
 ---
 
@@ -85,8 +85,8 @@ Perbandingan (baseline vs ROS vs SMOTE, tanpa PCA):
 | S2 | 56.96 | 4.80 | 47 |
 | S3 | 64.79 | 5.52 | 50 |
 | S4 | 75.31 | 5.35 | 50 |
-| S5 | 9.07 | 1.71 | 22 |
-| S6 | 30.21 | 5.65 | 23 |
+| S5 | 175.03 | 13.28 | 43 |
+| S6 | 138.99 | 10.32 | 38 |
 
 ---
 

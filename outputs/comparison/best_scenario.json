@@ -42,24 +42,24 @@
     },
     {
       "rank": 4,
-      "skenario": "S6",
-      "nama": "PCA + Imbalanced 2 (PCA + SMOTE)",
-      "f1_pct": 99.3026,
-      "accuracy_pct": 99.3743
+      "skenario": "S5",
+      "nama": "PCA + Imbalanced 1 (PCA + ROS)",
+      "f1_pct": 99.8014,
+      "accuracy_pct": 99.7914
     },
     {
       "rank": 5,
+      "skenario": "S6",
+      "nama": "PCA + Imbalanced 2 (PCA + SMOTE)",
+      "f1_pct": 99.1245,
+      "accuracy_pct": 99.1658
+    },
+    {
+      "rank": 6,
       "skenario": "S2",
       "nama": "PCA",
       "f1_pct": 98.902,
       "accuracy_pct": 98.9572
-    },
-    {
-      "rank": 6,
-      "skenario": "S5",
-      "nama": "PCA + Imbalanced 1 (PCA + ROS)",
-      "f1_pct": 98.6324,
-      "accuracy_pct": 98.7487
     }
   ]
 }
