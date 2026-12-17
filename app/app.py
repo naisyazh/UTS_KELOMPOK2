@@ -72,9 +72,23 @@ if FILE_METRIK.exists():
 
 
 @st.cache_resource
-def load_model():
+def load_model(skenario=None):
     import tensorflow as tf
-    return tf.keras.models.load_model(MODEL_PATH)
+    return tf.keras.models.load_model(ROOT / f"outputs/models/{skenario or SCENARIO}_best.keras")
+
+
+def daftar_ensemble():
+    # Gabungan model: semua skenario tanpa PCA yang F1-nya sama dengan skenario terbaik (maks. 3 model).
+    # Kalau skenario terbaik memakai PCA, cukup pakai model terbaik saja.
+    if PREP.get("use_pca"):
+        return [SCENARIO]
+    ranking = best.get("ranking_by_f1", [])
+    f1_terbaik = ranking[0]["f1_pct"] if ranking else None
+    calon = [r["skenario"] for r in ranking if r["f1_pct"] == f1_terbaik]
+    tanpa_pca = [k for k in calon if not json.loads(
+        (ROOT / f"outputs/preprocessing/{k}_preprocess.json").read_text()).get("use_pca", False)
+        and (ROOT / f"outputs/models/{k}_best.keras").exists()]
+    return (tanpa_pca or [SCENARIO])[:3]
 
 
 @st.cache_resource
@@ -97,12 +111,25 @@ def siapkan(image):
     return x.astype("float32")
 
 
+def potongan(image):
+    # Foto dataset berupa close-up daun. Supaya skalanya mirip, foto juga dilihat dari
+    # 5 potongan yang diperbesar (tengah + 4 sudut, masing-masing 70% ukuran foto) + foto utuh.
+    foto = image.convert("RGB")
+    w, h = foto.size
+    pw, ph = int(w * 0.7), int(h * 0.7)
+    return [foto,
+            foto.crop(((w - pw) // 2, (h - ph) // 2, (w + pw) // 2, (h + ph) // 2)),
+            foto.crop((0, 0, pw, ph)), foto.crop((w - pw, 0, w, ph)),
+            foto.crop((0, h - ph, pw, h)), foto.crop((w - pw, h - ph, w, h))]
+
+
 def predict(image):
-    # Rata-rata tebakan dari 3 versi foto (asli, dibalik kiri-kanan, dibalik atas-bawah)
-    # supaya hasilnya lebih stabil (test-time augmentation)
-    array = siapkan(image)
-    batch = np.stack([array, array[:, ::-1], array[::-1]])
-    return load_model().predict(batch, verbose=0).mean(axis=0)
+    # 6 potongan x 2 (asli + dibalik kiri-kanan) = 12 versi foto,
+    # ditebak oleh gabungan model terbaik, lalu semua peluangnya dirata-rata
+    arrays = np.stack([siapkan(bagian) for bagian in potongan(image)])
+    batch = np.concatenate([arrays, arrays[:, :, ::-1]])
+    hasil = [load_model(k).predict(batch, verbose=0).mean(axis=0) for k in daftar_ensemble()]
+    return np.mean(hasil, axis=0)
 
 
 @st.cache_resource
@@ -111,7 +138,8 @@ def load_model_fokus():
     import tensorflow as tf
     model = load_model()
     conv_terakhir = [layer for layer in model.layers if isinstance(layer, tf.keras.layers.Conv2D)][-1]
-    return tf.keras.Model(model.inputs, [conv_terakhir.output, model.output])
+    keluaran = model.outputs[0] if isinstance(model.outputs, (list, tuple)) else model.output
+    return tf.keras.Model(model.inputs, [conv_terakhir.output, keluaran])
 
 
 def peta_fokus(image):
@@ -120,6 +148,9 @@ def peta_fokus(image):
     array = np.expand_dims(siapkan(image), axis=0)
     with tf.GradientTape() as tape:
         fitur, hasil = load_model_fokus()(array, training=False)
+        # Di Keras 3 hasil kadang dibungkus list, jadi diambil isinya
+        fitur = fitur[0] if isinstance(fitur, (list, tuple)) else fitur
+        hasil = hasil[0] if isinstance(hasil, (list, tuple)) else hasil
         skor = tf.math.log(hasil[:, tf.argmax(hasil[0])] + 1e-9)
     gradien = tape.gradient(skor, fitur)
     bobot = tf.reduce_mean(gradien, axis=(0, 1, 2))
@@ -170,8 +201,11 @@ def beri_panah(image, peta, warna):
     gambar = ImageDraw.Draw(foto)
     huruf = ImageFont.load_default(size=22)
     for nomor, (y, x) in enumerate(titik, start=1):
+        # Lingkaran nomor diletakkan ke arah tengah foto supaya tidak terpotong di pinggir
         arah_x, arah_y = [(-1, -1), (1, 1), (1, -1)][nomor - 1]
-        awal = (float(np.clip(x + arah_x * 95, 24, w - 24)), float(np.clip(y + arah_y * 75, 24, h - 24)))
+        arah_x = -1 if x > w * 0.65 else (1 if x < w * 0.35 else arah_x)
+        arah_y = -1 if y > h * 0.65 else (1 if y < h * 0.35 else arah_y)
+        awal = (float(np.clip(x + arah_x * 95, 34, w - 34)), float(np.clip(y + arah_y * 75, 34, h - 34)))
         sudut = np.arctan2(y - awal[1], x - awal[0])
         ujung = (x - 14 * np.cos(sudut), y - 14 * np.sin(sudut))
         gambar.line([awal, ujung], fill="white", width=6)
@@ -211,7 +245,24 @@ IKON = {
     "cek": '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
     "cari": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
     "grafik": '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+    "tabung": '<path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/>',
+    "lampu": '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+    "jam": '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
 }
+
+
+def svg(nama, ukuran=18):
+    return (f'<svg width="{ukuran}" height="{ukuran}" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+            f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{IKON[nama]}</svg>')
+
+
+def level(yakin):
+    # Label tingkat keyakinan: (teks, warna latar, warna teks)
+    if yakin >= 90:
+        return "Sangat yakin", "#E3F1D6", "#2F6B2A"
+    if yakin >= 70:
+        return "Cukup yakin", "#FFF1D2", "#8A5A00"
+    return "Masih ragu", "#FBE1DC", "#A23B2A"
 
 
 def stat(ikon, label, nilai, satuan, keterangan, utama=False):
@@ -232,10 +283,10 @@ def ragu(peluang):
     dengan cahaya terang dan tidak buram.</div>"""
 
 
-def batang(kelas, persen):
+def batang(kelas, persen, teratas=False):
     i = INFO[kelas]
-    return f"""<div class="bb"><span>{i['nama']}</span><b>{persen:.1f}%</b></div>
-    <div class="bar"><div style="width:{persen}%;background:{i['warna']}"></div></div>"""
+    return f"""<div class="baris {'teratas' if teratas else ''}"><div class="bb"><span>{i['nama']}</span><b>{persen:.1f}%</b></div>
+    <div class="bar"><div style="width:{persen}%;background:{i['warna']}"></div></div></div>"""
 
 
 def kartu_foto(kelas):
@@ -601,6 +652,22 @@ header[data-testid="stHeader"] {background: transparent;}
 .ragu {margin-top: 14px; background: #FFF6DD; border: 1px solid #F3DFA2; border-radius: 14px; padding: 12px 14px;
        font-size: 13.5px; line-height: 1.5; color: #7A5A12 !important;}
 .ragu b {display: block; margin-bottom: 2px;}
+.level {display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; margin-left: 8px;}
+.meta {display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #6B7F6E !important; margin-top: 10px;}
+.meta svg {stroke: #8AA27C !important;}
+.subjudul {font-size: 13px; font-weight: 600; color: #3D5A44 !important; margin: 20px 0 4px; letter-spacing: .01em;}
+.baris {padding: 6px 10px; border-radius: 12px; opacity: .65;}
+.baris.teratas {background: rgba(255,255,255,.75); opacity: 1; box-shadow: 0 6px 18px -12px rgba(30,60,35,.5);}
+.baris .bb {margin-top: 4px;} .baris.teratas b {font-size: 15px;}
+.contoh {display: flex; gap: 14px; align-items: flex-start; background: rgba(255,255,255,.65); border-radius: 16px; padding: 12px;}
+.contoh .foto-kecil {width: 110px; height: 110px; flex-shrink: 0; border-radius: 12px; background-size: cover;
+       background-position: center; background-color: #A9C98F;}
+.contoh div {font-size: 13.5px; line-height: 1.5;}
+.contoh small {display: block; color: #7D8C80 !important; font-size: 12px; margin-top: 6px;}
+.info b svg {stroke: #3E7A2E !important; vertical-align: -3px; margin-right: 4px;}
+.legenda {display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; font-size: 12.5px; color: #5E7363 !important;}
+.legenda span.no {width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center;
+       color: #FFFFFF !important; font-size: 12px; font-weight: 600; border: 2px solid #FFFFFF;}
 .peringatan {background: #FFF6DD; border: 1px solid #F3DFA2; border-radius: 16px; padding: 18px; color: #7A5A12 !important;}
 .kosong {text-align: center; padding: 3rem 1rem; color: #6B7F6E;}
 .atas {display: flex; justify-content: space-between; align-items: center;}
@@ -637,8 +704,44 @@ header[data-testid="stHeader"] {background: transparent;}
 .ft {font-size: .78rem; color: #FFFFFFEB !important; margin-top: .3rem;}
 [data-testid="stExpander"] {background: rgba(255,255,255,.6); border-radius: 20px; border: 1px solid rgba(255,255,255,.85);}
 .kaki {text-align: center; font-size: 13px; color: #7D8C80 !important; padding: 30px 0 40px;}
-@media (max-width: 900px) {.stats, .galeri {grid-template-columns: repeat(2, 1fr);} .info {grid-template-columns: 1fr;}
-  .hero h1 {font-size: 34px;} .hero::before {background: #F5F3EAB3;}}
+/* Tablet */
+@media (max-width: 900px) {
+  .block-container {padding-left: 1.5rem; padding-right: 1.5rem;}
+  .hero-isi {padding: 70px 1.5rem 0;}
+  .hero h1 {font-size: 36px;}
+  .hero::before {background: linear-gradient(180deg, #F5F3EAD9 0%, #F5F3EA99 55%, #F5F3EA00 80%);}
+  .stats, .galeri {grid-template-columns: repeat(2, 1fr);}
+  .info {grid-template-columns: 1fr;}
+  .sv {font-size: 52px;}
+}
+/* HP */
+@media (max-width: 640px) {
+  .block-container {padding-left: 1rem; padding-right: 1rem;}
+  .hero {height: 520px;}
+  .hero .scene {top: auto; height: 260px;}
+  .hero-isi {padding: 48px 1rem 0;}
+  .kecil {font-size: 12px;}
+  .hero h1 {font-size: 28px; line-height: 1.15;}
+  .hero p {font-size: 15px;}
+  .tombol {padding: .7rem 1.2rem; font-size: 14px;}
+  .stats {gap: 10px; margin-bottom: 36px;}
+  .stat {padding: 14px 14px 12px; clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));}
+  .stat .ikon {width: 32px; height: 32px; border-radius: 10px;}
+  .sv {font-size: 36px; margin-top: 10px;} .sv small {font-size: 18px;}
+  .sl {font-size: 15px;}
+  .sc {font-size: 11px; margin-top: 10px; text-align: left; max-width: none;}
+  .judul {font-size: 22px; margin-bottom: 14px;}
+  .st-key-kartu_upload, .st-key-kartu_hasil {padding: 16px; border-radius: 18px;}
+  .atas {flex-direction: row; align-items: flex-start; gap: 12px;}
+  .nama {font-size: 26px;}
+  .ring {width: 84px; height: 84px;} .ring div {width: 64px; height: 64px; font-size: 16px;}
+  .level {display: inline-block; margin: 6px 0 0; }
+  .meta {font-size: 11.5px; align-items: flex-start;}
+  .contoh {flex-direction: column;} .contoh .foto-kecil {width: 100%; height: 160px;}
+  .galeri {grid-template-columns: 1fr; gap: 12px;}
+  .foto {height: 240px; border-radius: 22px;}
+  .fn {font-size: 1.4rem;}
+}
 </style>""")
 
 # ---------------- Header ----------------
@@ -680,17 +783,22 @@ if upload is not None:
     image = Image.open(upload)
     hijau = persen_hijau(image)
     if model_ada and hijau >= 20:
+        import time
+        mulai = time.perf_counter()
         with st.spinner("Model sedang menganalisis daun..."):
             peluang = predict(image)
+        lama = time.perf_counter() - mulai
         kelas = CLASS_NAMES[int(np.argmax(peluang))]
         try:
             foto_panah, jumlah_titik = beri_panah(image, peta_fokus(image), INFO[kelas]["warna"])
             tempat_foto.image(foto_panah, width="stretch")
+            warna = INFO[kelas]["warna"]
+            nomor = "".join(f'<span class="no" style="background:{warna}">{k}</span>' for k in range(1, jumlah_titik + 1))
             with tempat_corak.container():
-                html(f"""<div class="corak"><b>Corak {INFO[kelas]['nama']}</b>{INFO[kelas]['corak']}
-                <small>Panah bernomor menunjuk bagian daun yang paling diperhatikan model saat menebak (Grad-CAM).</small></div>""")
-        except Exception:
+                html(f"""<div class="legenda">{nomor}<span>Bagian daun yang paling diperhatikan model saat menebak (Grad-CAM)</span></div>""")
+        except Exception as galat:
             tempat_foto.image(image, width="stretch")
+            tempat_corak.caption(f"Panah corak tidak bisa dibuat: {type(galat).__name__}: {galat}")
     else:
         tempat_foto.image(image, width="stretch")
 
@@ -710,15 +818,27 @@ with kanan:
             i = INFO[kelas]
             persen = peluang * 100
 
-            html(f"""<div class="atas"><div><div class="lbl">Hasil prediksi</div>
-            <div class="nama" style="color:{i['warna']}">{i['nama']}</div><div class="lbl">{kelas}</div></div>
+            teks_level, latar_level, warna_level = level(yakin)
+            model_dipakai = daftar_ensemble()
+            atas = int(np.argmax(peluang))
+
+            html(f"""<div class="atas"><div>
+            <div class="lbl">Hasil prediksi<span class="level" style="background:{latar_level};color:{warna_level}">{teks_level}</span></div>
+            <div class="nama" style="color:{i['warna']}">{i['nama']}</div><div class="lbl">{kelas}</div>
+            <div class="meta">{svg("jam", 14)}Dianalisis {len(model_dipakai)} model ({", ".join(model_dipakai)}) dari 12 versi foto
+            dalam {lama:.1f} detik</div></div>
             <div class="ring" style="background:conic-gradient({i['warna']} {yakin}%, rgba(30,61,37,.08) 0)">
             <div>{yakin:.0f}%</div></div></div>"""
                  + ragu(peluang)
-                 + batang("Bacterialblight", persen[0]) + batang("Blast", persen[1])
-                 + batang("Brownspot", persen[2]) + batang("Tungro", persen[3])
-                 + f"""<div class="info"><div><b>Penyebab</b>{i['penyebab']}</div>
-            <div><b>Gejala</b>{i['gejala']}</div><div><b>Saran</b>{i['saran']}</div></div>""")
+                 + '<div class="subjudul">Peluang tiap penyakit</div>'
+                 + batang("Bacterialblight", persen[0], atas == 0) + batang("Blast", persen[1], atas == 1)
+                 + batang("Brownspot", persen[2], atas == 2) + batang("Tungro", persen[3], atas == 3)
+                 + f"""<div class="subjudul">Bandingkan dengan contoh {i['nama'].lower()}</div>
+            <div class="contoh"><span class="foto-kecil" style="background-image:url('{i['foto']}')"></span>
+            <div><b>Corak yang dicari</b><br>{i['corak']}
+            <small>Cocokkan dengan bagian daun yang ditunjuk panah di foto kamu.</small></div></div>
+            <div class="info"><div><b>{svg("tabung", 16)}Penyebab</b>{i['penyebab']}</div>
+            <div><b>{svg("cari", 16)}Gejala</b>{i['gejala']}</div><div><b>{svg("lampu", 16)}Saran</b>{i['saran']}</div></div>""")
 
 # ---------------- 02 Penyakit yang dikenali ----------------
 html('<div class="judul" style="margin-top:56px"><span>02</span>Empat penyakit yang dikenali</div>')
