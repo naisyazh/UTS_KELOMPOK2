@@ -57,7 +57,11 @@ best = json.loads((ROOT / "outputs/comparison/best_scenario.json").read_text())
 SCENARIO = best["best_scenario"]
 MODEL_PATH = ROOT / f"outputs/models/{SCENARIO}_best.keras"
 
-# Angka metrik diambil dari hasil evaluasi asli model (outputs/metrics/S6_metrics.json) kalau ada
+# Cara preprocessing skenario terbaik (PCA atau tidak), dari outputs/preprocessing/<S>_preprocess.json
+FILE_PREP = ROOT / f"outputs/preprocessing/{SCENARIO}_preprocess.json"
+PREP = json.loads(FILE_PREP.read_text()) if FILE_PREP.exists() else {"use_pca": False}
+
+# Angka metrik diambil dari hasil evaluasi asli model (outputs/metrics/<S>_metrics.json) kalau ada
 FILE_METRIK = ROOT / f"outputs/metrics/{SCENARIO}_metrics.json"
 if FILE_METRIK.exists():
     asli = json.loads(FILE_METRIK.read_text())
@@ -73,22 +77,24 @@ def load_model():
     return tf.keras.models.load_model(MODEL_PATH)
 
 
-def potong_persegi(image):
-    # Gambar dataset berbentuk persegi (300x300), jadi foto dipotong persegi di tengah supaya daun tidak gepeng
-    foto = image.convert("RGB")
-    sisi = min(foto.size)
-    kiri, atas = (foto.width - sisi) // 2, (foto.height - sisi) // 2
-    return foto.crop((kiri, atas, kiri + sisi, atas + sisi))
+@st.cache_resource
+def load_pca():
+    # PCA hanya dipakai kalau skenario terbaik memakai PCA (S2, S5, atau S6)
+    if not PREP.get("use_pca"):
+        return None
+    import joblib
+    return joblib.load(ROOT / "outputs/preprocessing" / PREP["pca_file"])
 
 
 def siapkan(image):
-    # Disamakan PERSIS dengan make_dataset() di src/train_scenario.py:
-    # gambar dataset berukuran 300x300, lalu tf.image.resize ke 128x128 (bilinear), nilai tetap 0-255
-    import tensorflow as tf
-    foto = potong_persegi(image)
-    if foto.width > 300:
-        foto = foto.resize((300, 300), Image.LANCZOS)
-    return tf.image.resize(np.array(foto, dtype="float32"), [IMAGE_SIZE, IMAGE_SIZE]).numpy()
+    # Disamakan PERSIS dengan src/preprocess.py (load_image -> scale_images -> apply_pca):
+    # RGB, resize 128x128 bilinear, MinMaxScaler 0-255 -> 0-1, lalu PCA kalau skenarionya memakai PCA
+    foto = image.convert("RGB").resize((IMAGE_SIZE, IMAGE_SIZE), Image.BILINEAR)
+    x = np.clip(np.asarray(foto, dtype="float32") / 255.0, 0.0, 1.0)
+    pca = load_pca()
+    if pca is not None:
+        x = np.clip(pca.inverse_transform(pca.transform(x.reshape(1, -1))), 0.0, 1.0).reshape(x.shape)
+    return x.astype("float32")
 
 
 def predict(image):
@@ -126,7 +132,8 @@ def beri_panah(image, peta, warna):
     from PIL import ImageDraw, ImageFont
     from scipy.ndimage import maximum_filter
 
-    foto = potong_persegi(image).resize((640, 640))
+    foto = image.convert("RGB")
+    foto = foto.resize((640, int(640 * foto.height / foto.width)))
     foto_asli = foto.copy()
     w, h = foto.size
     fokus = np.array(Image.fromarray(np.uint8(peta * 255)).resize((w, h), Image.BILINEAR), dtype="float32") / 255
@@ -650,10 +657,14 @@ html('<div class="stats">'
 
 # ---------------- 01 Unggah foto ----------------
 html('<div id="unggah" class="judul"><span>01</span>Unggah foto daun</div>')
-model_ada = MODEL_PATH.exists()
-if not model_ada:
+pca_ada = (not PREP.get("use_pca")) or (ROOT / "outputs/preprocessing" / str(PREP.get("pca_file"))).exists()
+model_ada = MODEL_PATH.exists() and pca_ada
+if not MODEL_PATH.exists():
     st.warning(f"File model belum ada di `outputs/models/{SCENARIO}_best.keras`. "
                "Tampilan tetap bisa dilihat, prediksi aktif setelah file model dimasukkan.", icon=":material/info:")
+elif not pca_ada:
+    st.warning(f"Skenario {SCENARIO} memakai PCA, tapi file `outputs/preprocessing/{PREP.get('pca_file')}` belum ada. "
+               "Minta file .joblib itu ke anggota yang menjalankan skenario ini.", icon=":material/info:")
 
 kiri, kanan = st.columns([1, 1.25], gap="large")
 
