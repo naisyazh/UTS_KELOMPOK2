@@ -1,15 +1,65 @@
 {
-  "best_scenario": "S6",
+  "best_scenario": "S1",
+  "nama_skenario": "Baseline",
   "metric_used_for_selection": "F1-Score Macro",
-  "accuracy": 91.8,
-  "precision_macro": 91.5,
-  "recall_macro": 91.6,
-  "f1_macro": 91.6,
-  "auc_roc": 0.987,
-  "training_time_min": 13.666666666666666,
-  "testing_time_sec": 5.5,
+  "accuracy_pct": 100.0,
+  "precision_macro_pct": 100.0,
+  "recall_macro_pct": 100.0,
+  "f1_macro_pct": 100.0,
+  "auc_roc_macro": 1.0,
+  "training_seconds": 3580.12424475,
+  "testing_seconds": 4.959254165999937,
+  "preprocessing_seconds": 5.211941000000003,
+  "use_pca": false,
+  "pca_variance": 0.95,
+  "imbalance": "none",
   "filters": "[64, 128, 256, 512]",
-  "dense_units": "512",
-  "learning_rate": "0.0007",
-  "batch_size": "32"
+  "dense_units": 512,
+  "learning_rate": 0.0007,
+  "batch_size": 32,
+  "dropout": 0.4,
+  "ranking_by_f1": [
+    {
+      "rank": 1,
+      "skenario": "S1",
+      "nama": "Baseline",
+      "f1_pct": 100.0,
+      "accuracy_pct": 100.0
+    },
+    {
+      "rank": 2,
+      "skenario": "S3",
+      "nama": "Imbalanced 1 (ROS)",
+      "f1_pct": 100.0,
+      "accuracy_pct": 100.0
+    },
+    {
+      "rank": 3,
+      "skenario": "S4",
+      "nama": "Imbalanced 2 (SMOTE)",
+      "f1_pct": 100.0,
+      "accuracy_pct": 100.0
+    },
+    {
+      "rank": 4,
+      "skenario": "S6",
+      "nama": "PCA + Imbalanced 2 (PCA + SMOTE)",
+      "f1_pct": 99.3026,
+      "accuracy_pct": 99.3743
+    },
+    {
+      "rank": 5,
+      "skenario": "S2",
+      "nama": "PCA",
+      "f1_pct": 98.902,
+      "accuracy_pct": 98.9572
+    },
+    {
+      "rank": 6,
+      "skenario": "S5",
+      "nama": "PCA + Imbalanced 1 (PCA + ROS)",
+      "f1_pct": 98.6324,
+      "accuracy_pct": 98.7487
+    }
+  ]
 }

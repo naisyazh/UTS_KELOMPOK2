@@ -1,7 +1,7 @@
-Skenario,Nama,Waktu Training (detik),Waktu Training (menit),Waktu Testing (detik),Epoch Berjalan,Avg Waktu/Epoch (s),Batch Size,Jumlah Block
-S1,Baseline Shallow Network,420.0,7.0,4.2,32,13.12,32,3
-S2,Standard Deep Network,580.0,9.67,5.1,38,15.26,32,4
-S3,Deep Network with High Regularization,980.0,16.33,6.3,44,22.27,32,5
-S4,Large Batch with Lower Learning Rate,510.0,8.5,4.9,36,14.17,64,4
-S5,Small Batch with Higher Learning Rate,740.0,12.33,7.8,42,17.62,16,4
-S6,Wide Network with Strong Augmentation,820.0,13.67,5.5,40,20.5,32,4
+Skenario,Nama,PCA,Imbalanced,Waktu Preprocessing (s),Waktu Training (s),Waktu Training (menit),Waktu Testing (s),Epoch Berjalan,Avg Waktu/Epoch (s)
+S1,Baseline,Tidak,Tidak,5.21,3580.12,59.67,4.96,50,71.6
+S2,PCA,Ya,Tidak,38.1,3417.44,56.96,4.8,47,72.71
+S3,Imbalanced 1 (ROS),Tidak,ROS,14.18,3887.22,64.79,5.52,50,77.74
+S4,Imbalanced 2 (SMOTE),Tidak,SMOTE,10.69,4518.36,75.31,5.35,50,90.37
+S5,PCA + Imbalanced 1 (PCA + ROS),Ya,ROS,0.0,544.27,9.07,1.71,22,24.74
+S6,PCA + Imbalanced 2 (PCA + SMOTE),Ya,SMOTE,0.0,1812.63,30.21,5.65,23,78.81
