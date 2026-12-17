@@ -1,16 +1,28 @@
 {
   "scenario": "S6",
-  "accuracy": 0.9937434827945777,
-  "precision_macro": 0.9940289801682323,
-  "recall_macro": 0.9921875,
-  "f1_macro": 0.9930257807052065,
-  "testing_seconds": 5.649947708001491,
-  "auc_roc_macro_ovr": 0.9998800546634499,
-  "training_seconds": 1812.6263589590008,
-  "class_weights": {
-    "0": 0.9042730299667037,
-    "1": 1.2477029096477794,
-    "2": 0.9984681372549019,
-    "3": 0.9164791901012374
-  }
+  "accuracy": 0.9916579770594369,
+  "precision_macro": 0.9921364253114593,
+  "recall_macro": 0.9904628537735849,
+  "f1_macro": 0.9912445980108285,
+  "testing_seconds": 10.324784417003684,
+  "auc_roc_macro_ovr": 0.9998552608149461,
+  "training_seconds": 8339.613020583005,
+  "preprocessing_seconds": 48.81328916599887,
+  "use_pca": true,
+  "imbalance": "smote",
+  "class_weights": null,
+  "train_class_counts_before": {
+    "Bacterialblight": 901,
+    "Blast": 653,
+    "Brownspot": 816,
+    "Tungro": 889
+  },
+  "train_class_counts_after": {
+    "Bacterialblight": 901,
+    "Blast": 901,
+    "Brownspot": 901,
+    "Tungro": 901
+  },
+  "pca_components": 602,
+  "pca_explained_variance": 0.9500281810760498
 }

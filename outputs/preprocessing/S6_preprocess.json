@@ -1,0 +1,17 @@
+{
+  "scenario": "S6",
+  "nama_skenario": "PCA + Imbalanced 2 (PCA + SMOTE)",
+  "class_names": [
+    "Bacterialblight",
+    "Blast",
+    "Brownspot",
+    "Tungro"
+  ],
+  "image_size": 128,
+  "minmax_scaler": "scaler.joblib",
+  "use_pca": true,
+  "pca_file": "S6_pca.joblib",
+  "imbalance": "smote",
+  "pca_components": 602,
+  "pca_explained_variance": 0.9500281810760498
+}
